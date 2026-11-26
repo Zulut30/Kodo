@@ -537,8 +537,8 @@ function tapCounts(stdout) {
 }
 
 // oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-async function compose(options, ports, plan, parentBase = false) {
-  if (!options || (!parentBase && !sha(options.baseSha)) || (options.headSha !== undefined && !sha(options.headSha)))
+async function compose(options, ports, plan) {
+  if (!options || !sha(options.baseSha) || (options.headSha !== undefined && !sha(options.headSha)))
     throw fail('arguments');
   const began = performance.now(),
     { env, secrets } = childContext(options.redactions ?? {});
@@ -560,11 +560,6 @@ async function compose(options, ports, plan, parentBase = false) {
   if ((await realpath(root)) !== project) throw fail('unsafe_path');
   const headSha = options.headSha ?? (await git(project, ['rev-parse', '--verify', 'HEAD'], context)).trim();
   if (!sha(headSha)) throw fail('configuration');
-  if (parentBase) {
-    const baseSha = (await git(project, ['rev-parse', '--verify', headSha + '^1'], context)).trim();
-    if (!sha(baseSha)) throw fail('configuration');
-    options = { ...options, baseSha };
-  }
   await fence(project, headSha, context);
   const baseFiles = await inventory(project, options.baseSha, context),
     headFiles = await inventory(project, headSha, context);
@@ -838,7 +833,7 @@ function parse(argv) {
       options.evidenceDir = value;
     }
   }
-  if (options.baseSha !== 'HEAD~1' && !sha(options.baseSha)) throw fail('arguments');
+  if (!sha(options.baseSha)) throw fail('arguments');
   return { action, options };
 }
 export async function architectureCli(argv, ports = {}) {
@@ -854,7 +849,6 @@ export async function architectureCli(argv, ports = {}) {
       },
       ports,
       action === 'plan',
-      options.baseSha === 'HEAD~1',
     );
     return { report, output: JSON.stringify(report), exitCode: ['failed', 'blocked'].includes(report.status) ? 1 : 0 };
   } catch (error) {

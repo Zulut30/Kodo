@@ -10,12 +10,15 @@ test('release jobs gate tarball provenance and publication on verified versions 
   assert.match(verify, /permissions:\n  contents: read\n/);
   assert.equal(workflow.match(/\bwrite\b/g).length, 3);
   assert.match(publish, /permissions:\n      contents: write\n      id-token: write\n      attestations: write/);
+  assert.ok(verify.includes('fetch-depth: 0'));
+  assert.ok(verify.includes('git merge-base --is-ancestor HEAD refs/remotes/origin/main'));
   for (const cmd of [
     'npm ci --ignore-scripts',
     'npm run validate',
     'npm run format:check',
     'npm run lint',
     'npm run typecheck',
+    'npm run test:fast',
   ])
     assert.ok(verify.includes('- run: ' + cmd));
   assert.match(smoke, /needs: verify-tag/);

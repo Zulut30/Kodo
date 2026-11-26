@@ -116,7 +116,10 @@ async function main() {
   }
   if (command === 'gc') {
     const { gcCli } = await import('../runtime/gc-cli.mjs');
-    return console.log(await gcCli(argv));
+    const result = await gcCli(argv);
+    console.log(result.output);
+    process.exitCode = result.exitCode;
+    return;
   }
   if (command === 'jobs') {
     const { jobsCli } = await import('../runtime/job-cli.mjs');
