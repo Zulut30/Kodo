@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "contracts": [
+    {
+      "id": "adapters-index",
+      "module": "adapters",
+      "version": 1,
+      "entry": "adapters/index.mjs",
+      "exports": [
+        "clients",
+        "renderComponent",
+        "selectClients"
+      ],
+      "shapeHash": "78870b767966d402eb916b1fad93020398469c883ec27968644f959d89d1725c",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-architecture-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/architecture-cli.mjs",
+      "exports": [
+        "architectureCli",
+        "checkArchitecture"
+      ],
+      "shapeHash": "b2d8b689cfe953a9a48b36ffff4fe0e5eaa5127d91fc5bc6f98fd7b995e55074",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-benchmark-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/benchmark-cli.mjs",
+      "exports": [
+        "benchmarkCli",
+        "formatBenchmarkReport",
+        "parseBenchmarkArgs",
+        "runBenchmarkCli"
+      ],
+      "shapeHash": "9365749f2c4794c2cd3e3d96605efe3fc704873c66bca02cd9c00daea0f52d9e",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-catalog",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/catalog.mjs",
+      "exports": [
+        "loadCatalog",
+        "readBundle",
+        "readJson",
+        "resolveComponents",
+        "safeRelative",
+        "validateManifest",
+        "validateSkill"
+      ],
+      "shapeHash": "7356b4f9690657a84bdf6fadeea359e9d75868870be5e785ab81fcb671161a41",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-ci-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/ci-cli.mjs",
+      "exports": [
+        "ciCli",
+        "ciHelp",
+        "parseCiArgs",
+        "planCi",
+        "runCi"
+      ],
+      "shapeHash": "03747017713f6e7ab871f9ce09fbbe7fb43705893a17d1a511cf16e7aff45179",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-cli-command",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/cli-command.mjs",
+      "exports": [
+        "DEFAULT_CLI",
+        "PATH_UNSAFE_MESSAGE",
+        "assertCliPrefix",
+        "cliCommand",
+        "commandPathSafe",
+        "quotePath"
+      ],
+      "shapeHash": "855ea5c8303c345eed7f9b8b7c75ddba35e559afa979abd1ee0b06d3c50bbd25",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/cli.mjs",
+      "exports": [
+        "runtimeCli"
+      ],
+      "shapeHash": "29cda0f8ab7047b38c148ebd479b28e90067690e053e7a66898acdf2a516b5d4",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-gc-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/gc-cli.mjs",
+      "exports": [
+        "gcCli"
+      ],
+      "shapeHash": "a17272477c845e4dcd2b26d6978f654449e9c0d53a7ece343e42022b81fa64a6",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-installer",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/installer.mjs",
+      "exports": [
+        "applyInstallation",
+        "destination",
+        "planInstallation"
+      ],
+      "shapeHash": "e9397054dd218b8176257764844c24b4502b23c9b5b1cec533201e3e524fe19c",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-job-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/job-cli.mjs",
+      "exports": [
+        "jobsCli"
+      ],
+      "shapeHash": "02406f7d1333fbeb45d4647c6c94ff88fc7a581157a79863329ce4a1c4852034",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-knowledge-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/knowledge-cli.mjs",
+      "exports": [
+        "knowledgeCli",
+        "knowledgeSnapshot"
+      ],
+      "shapeHash": "8bed044301706bb8fe86b6c8d22f55ff6c0604d6a3cff922dbd9c83faeabc118",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-project-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/project-cli.mjs",
+      "exports": [
+        "projectCli"
+      ],
+      "shapeHash": "1b50a68b428cfbf9e0fb089eb1f2709b0921e6e34e37f98bdf1740a3567072e4",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-project-help",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/project-help.mjs",
+      "exports": [
+        "PROJECT_USAGE",
+        "projectHelp"
+      ],
+      "shapeHash": "ba3a08e1d2ef30e5cd5401daa5177e0a17830eac3877b782fadb3c2ef669cc43",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-quality-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/quality-cli.mjs",
+      "exports": [
+        "parseQualityArgs",
+        "qualityCli",
+        "qualityHelp"
+      ],
+      "shapeHash": "86aa9d3380848279eb38fabd926dadc76ab2d39ec44109314030a39795d3e9f6",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    },
+    {
+      "id": "runtime-report-cli",
+      "module": "runtime",
+      "version": 1,
+      "entry": "runtime/report-cli.mjs",
+      "exports": [
+        "humanProject",
+        "reportCli"
+      ],
+      "shapeHash": "bafb892a1b5e1dbd2803bad28d17771b54a1c533a14e3074bd2f7607695599e5",
+      "tests": [
+        "tests/self-architecture.test.mjs"
+      ]
+    }
+  ],
+  "migrations": []
+}

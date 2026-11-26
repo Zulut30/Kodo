@@ -51,6 +51,8 @@ async function pins() {
     'architecture-gate.mjs',
     'architecture-cli.mjs',
     'catalog.mjs',
+    'gc.mjs',
+    'gc-cli.mjs',
     'installer.mjs',
     'architecture-graph.mjs',
     'architecture-policy.mjs',

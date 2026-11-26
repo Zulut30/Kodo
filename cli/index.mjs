@@ -15,6 +15,7 @@ node cli/index.mjs install <category/name> [...] --client <name|all> --target <p
 node cli/index.mjs init --preset <nextjs|dotnet|wordpress> --client <name|all> --target <project> [--dry-run] [--json]
 node cli/index.mjs validate [--json]
 kodo registry stats [--json]
+kodo gc [--project PATH] [--apply] [--worktrees] [--branches] [--refs] [--json]
 
 kodo init [--project PATH]
 kodo doctor [--client codex|claude-code] [--mode quick|standard|deep] [--live] [--json]
@@ -35,7 +36,7 @@ kodo tools list|doctor [--live] [--json]
 kodo tools install <id|all> [--json]
 kodo quality detect|plan|run [--project PATH] [--json]
 kodo ci plan|run|profile [--tier L0|L1|L2|L3] [--base SHA] [--project PATH] [--json]
-kodo architecture plan|check --base FULL_SHA [--project PATH] [--json]
+kodo architecture plan|check --base FULL_SHA|HEAD~1 [--project PATH] [--json]
 kodo architecture check --base FULL_SHA [--evidence-dir ABSOLUTE_PATH]
 kodo quality run [--mode quick|standard|deep] [--changed PATH] [--affected PATH] [--capability NAME] [--evidence-dir PATH]
 kodo ui verify [--project PATH] [--json]
@@ -112,6 +113,10 @@ async function main() {
       process.removeListener('SIGTERM', abort);
     }
     return;
+  }
+  if (command === 'gc') {
+    const { gcCli } = await import('../runtime/gc-cli.mjs');
+    return console.log(await gcCli(argv));
   }
   if (command === 'jobs') {
     const { jobsCli } = await import('../runtime/job-cli.mjs');
