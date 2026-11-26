@@ -2,7 +2,7 @@
 // access on import. Only pass current integrity-checked resolveTool results.
 import os from 'node:os';
 import path from 'node:path';
-import catalog from './tool-catalog.json' with { type: 'json' };
+import { catalog } from './tool-catalog.mjs';
 import { inside } from './toolchains.mjs';
 
 const pin = catalog.find(tool => tool.id === 'rtk');

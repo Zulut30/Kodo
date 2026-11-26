@@ -33,6 +33,7 @@
     "adapters",
     "runtime",
     "scripts/ci-reporter.mjs",
+    "scripts/ui-bridge.py",
     "schemas",
     "skills",
     "agents",

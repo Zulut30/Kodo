@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('ui_bridge', Path(__file__).parents[2] / 'runtime/ui-bridge.py')
+spec = importlib.util.spec_from_file_location('ui_bridge', Path(__file__).parents[2] / 'scripts/ui-bridge.py')
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
 

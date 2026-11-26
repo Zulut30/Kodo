@@ -306,14 +306,14 @@ function buildGraph(tree, reasons) {
     const pkg = names.get(name);
     if (pkg) {
       const suffix = specifier.slice(name.length),
-        exports = pkg.data.exports;
+        packageExports = pkg.data.exports;
       let target;
-      if (exports !== undefined)
+      if (packageExports !== undefined)
         target =
-          typeof exports === 'string' && !suffix
-            ? exports
-            : exports && typeof exports === 'object'
-              ? exports[suffix ? `.${suffix}` : '.']
+          typeof packageExports === 'string' && !suffix
+            ? packageExports
+            : packageExports && typeof packageExports === 'object'
+              ? packageExports[suffix ? `.${suffix}` : '.']
               : undefined;
       else target = suffix ? '.' + suffix : pkg.data.main || 'index.js';
       if (typeof target !== 'string' || target.includes('*')) return null;

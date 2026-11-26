@@ -387,7 +387,7 @@ function nativePin(profile, id, config, documents) {
         ? (/^toolchain go(\d+\.\d+\.\d+)\s*$/m.exec(mod)?.[1] ?? /^go (\d+\.\d+\.\d+)\s*$/m.exec(mod)?.[1])
         : undefined;
   }
-  if (id === 'php') manifest = documents.get(at(profile.root, 'composer.json'))?.require?.php;
+  if (id === 'php') manifest = documents.get(at(profile.root, 'composer.json'))?.['require']?.php;
   if (['phpcs', 'phpstan', 'phpunit'].includes(id)) {
     const pkg = { phpcs: 'squizlabs/php_codesniffer', phpstan: 'phpstan/phpstan', phpunit: 'phpunit/phpunit' }[id];
     const lock = documents.get(at(profile.root, 'composer.lock'));
@@ -458,7 +458,7 @@ export class QualityProfileRegistry {
       }
       if (
         base === 'composer.json' &&
-        Object.keys({ ...documents.get(name).require, ...documents.get(name)['require-dev'] }).some(key =>
+        Object.keys({ ...documents.get(name)['require'], ...documents.get(name)['require-dev'] }).some(key =>
           /^(?:wpackagist-|johnpbloch\/wordpress|roots\/wordpress)/.test(key),
         )
       )

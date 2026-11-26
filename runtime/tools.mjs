@@ -23,7 +23,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import catalog from './tool-catalog.json' with { type: 'json' };
+import { catalog } from './tool-catalog.mjs';
 import { execute } from './command.mjs';
 import { stateHome, workerEnvironment } from './security.mjs';
 import {
