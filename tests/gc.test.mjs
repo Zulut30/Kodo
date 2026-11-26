@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import childProcess, { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { collectGarbage } from '../runtime/gc.mjs';
 import { Store } from '../runtime/store.mjs';
 const cli = fileURLToPath(new URL('../cli/index.mjs', import.meta.url));
 function initRepo(dir) {
@@ -98,6 +100,86 @@ test('GC plans without mutations, guards recent and unmerged worktrees, and appl
     assert.ok(branches.includes(name));
   assert.ok(!branches.includes('merged'));
   git('rev-parse', 'refs/kodo/transport/test');
+});
+
+function partialCleanupFixture(t) {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'kodo-gc-partial-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const repo = path.join(temp, 'primary');
+  const stateHome = path.join(temp, 'state');
+  const git = initRepo(repo);
+  const live = path.join(temp, 'clean');
+  const stale = path.join(temp, 'stale');
+  git('worktree', 'add', '-b', 'clean', live);
+  git('worktree', 'add', '-b', 'stale', stale);
+  rmSync(stale, { recursive: true });
+  return { temp, repo, stateHome, git, live, stale };
+}
+
+test('GC reports pending stale metadata when a protected stale checkout prevents prune', t => {
+  const { temp, repo, stateHome, git, live, stale } = partialCleanupFixture(t);
+  const active = path.join(temp, 'active');
+  git('worktree', 'add', '-b', 'kodo/active', active);
+  const store = new Store(stateHome);
+  store.createRun({ id: 'active', project: repo, cwd: active, branch: 'kodo/active', state: 'executing' });
+  store.db.close();
+  rmSync(active, { recursive: true });
+  const r = spawnSync(
+    process.execPath,
+    [cli, 'gc', '--project', repo, '--worktrees', '--apply', '--min-age-minutes', '0', '--json'],
+    {
+      cwd: repo,
+      env: { ...process.env, KODO_HOME: stateHome },
+      encoding: 'utf8',
+      windowsHide: true,
+    },
+  );
+  const { worktrees } = JSON.parse(r.stdout);
+  assert.equal(r.status, 1);
+  assert.deepEqual(
+    worktrees.removed.map(row => row.path),
+    [live],
+  );
+  assert.deepEqual(
+    worktrees.failed.map(row => row.path),
+    [stale],
+  );
+  assert.ok(worktrees.skipped.some(row => row.path === active && row.reason === 'active-run'));
+  assert.match(git('worktree', 'list', '--porcelain'), /branch refs\/heads\/kodo\/active/);
+  assert.match(git('worktree', 'list', '--porcelain'), /branch refs\/heads\/stale/);
+});
+
+test('GC preserves completed removals when Git cannot refresh the prune inventory', async t => {
+  const { repo, stateHome, live, stale } = partialCleanupFixture(t);
+  const spawn = childProcess.spawnSync;
+  let inventories = 0;
+  t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
+    if (command === 'git' && args.includes('worktree') && args.includes('list') && ++inventories === 2)
+      return { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    return spawn(command, args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const { worktrees } = await collectGarbage({
+    project: repo,
+    stateHome,
+    worktrees: true,
+    apply: true,
+    minAgeMinutes: 0,
+  });
+  assert.equal(inventories, 2);
+  assert.deepEqual(
+    worktrees.removed.map(row => row.path),
+    [live],
+  );
+  assert.deepEqual(
+    worktrees.failed.map(row => row.path),
+    [stale],
+  );
+  assert.equal(existsSync(live), false);
 });
 
 test('GC deletes merged branches cleanly when HEAD lags behind base or branches track an upstream', t => {

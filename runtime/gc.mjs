@@ -233,24 +233,28 @@ async function worktrees(project, trees, context) {
     }
   }
   if (context.apply && stale.length) {
-    const current = worktreeList(project);
-    const prunable = current.filter(tree => tree.prunable);
-    if (
-      prunable.every(
-        tree => stale.some(row => row.path === tree.path) && !lstatSync(tree.path, { throwIfNoEntry: false }),
-      )
-    ) {
-      try {
+    try {
+      let current = worktreeList(project);
+      const eligible = new Set(stale.map(row => row.path));
+      // Git prunes all stale entries. Apply it only to the verified set.
+      const canPrune = current.every(
+        tree => !tree.prunable || (eligible.has(tree.path) && !lstatSync(tree.path, { throwIfNoEntry: false })),
+      );
+      if (canPrune) {
         git(project, ['worktree', 'prune', '--expire', 'now']);
-        const remaining = new Set(worktreeList(project).map(tree => tree.path));
-        for (const row of stale) {
-          if (remaining.has(row.path)) report.failed.push({ ...row, error: 'Git worktree prune left entry' });
-          else report.removed.push(row);
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Git refused worktree prune';
-        for (const row of stale) report.failed.push({ ...row, error: message });
+        current = worktreeList(project);
       }
+      const remaining = new Set(current.map(tree => tree.path));
+      const error = canPrune
+        ? 'Git worktree prune left entry'
+        : 'Git worktree prune would affect a protected or changed entry';
+      for (const row of stale) {
+        if (remaining.has(row.path)) report.failed.push({ ...row, error });
+        else report.removed.push(row);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Git refused worktree prune';
+      for (const row of stale) report.failed.push({ ...row, error: message });
     }
   }
   return report;
