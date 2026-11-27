@@ -331,7 +331,9 @@ export function normalizeWorkspacePath(raw, { allowGlob = false, preserveMemberD
   const parts = trimmed.split('/');
   if (parts.includes('..')) return null;
   const firstGlob = preserveMemberDots ? parts.findIndex(hasCargoGlob) : -1;
-  return parts.filter((part, i) => part && (part !== '.' || (firstGlob >= 0 && i > firstGlob))).join('/');
+  // Native lookup normalizes the literal prefix. Cargo's glob iterator sees
+  // the separators and dot components from the first wildcard onward.
+  return parts.filter((part, i) => (firstGlob >= 0 && i >= firstGlob) || (part !== '' && part !== '.')).join('/');
 }
 
 export function parseWorkspaceDependencies(rawDeps) {
@@ -417,7 +419,7 @@ export function workspaceMemberPattern(root, raw) {
   const parts = raw.trim().split('/');
   const end = parts.lastIndexOf('..') + 1;
   const base = end ? resolveRelativeDir(root, parts.slice(0, end).join('/')) : root;
-  const suffix = end ? parts.slice(end).filter(Boolean).join('/') || '.' : raw;
+  const suffix = end ? parts.slice(end).join('/').replace(/^\/+/, '') || '.' : raw;
   const pattern = normalizeWorkspacePath(suffix, { allowGlob: true, preserveMemberDots: true });
   return base === null || pattern === null ? null : joinRel(base, pattern);
 }

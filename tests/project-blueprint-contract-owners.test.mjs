@@ -690,6 +690,7 @@ test('Cargo member rules distinguish an absent .rs member directory from a Rust 
   f.git('init', '-q');
   for (const members of [
     ['vendor/*.rs', 'vendor/*.toml', 'vendor/*.lock'],
+    ['vendor/*.rs/'],
     ['vendor/input.rs', 'vendor/cache.rs', future],
     ['vendor/*'],
   ]) {

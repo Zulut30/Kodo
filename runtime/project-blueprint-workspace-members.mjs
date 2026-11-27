@@ -127,7 +127,7 @@ function workspaceRules(root, rootDoc, names) {
     const matcher = cargoMemberMatcher(pattern, names);
     if (matcher && 'parentSearchRoot' in matcher && matcher.parentSearchRoot !== null)
       parentSearchRoots.add(matcher.parentSearchRoot);
-    const name = pattern.slice(pattern.lastIndexOf('/') + 1);
+    const name = pattern.split('/').findLast(Boolean) ?? '';
     return matcher ? [{ matcher, namesMember: /[^*?]/.test(name) }] : [];
   });
   const excludedSpelling = workspaceExclusionMatcher(root, ws);

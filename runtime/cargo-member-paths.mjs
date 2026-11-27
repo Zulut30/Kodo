@@ -388,12 +388,21 @@ function navigationMatcher(parts, steps, navigation, names, directoriesOnly) {
 }
 
 export function cargoMemberMatcher(pattern, names) {
-  // Cargo's directory walk emits descendants for a terminal **. Even the
-  // shortest such walk must consume one nonempty directory name.
-  const directoriesOnly = pattern === '**' || pattern.endsWith('/**');
-  const member = directoriesOnly ? pattern + '/?*' : pattern;
+  const components = pattern.split('/');
+  const trailingSlash = components.at(-1) === '';
+  if (trailingSlash) components.pop();
+  // A terminal ** enumerates at least one descendant. A trailing slash
+  // independently requires the result to be a directory.
+  const terminalGlobstar = components.at(-1) === '**';
+  const directoriesOnly = trailingSlash || terminalGlobstar;
+  if (terminalGlobstar) components.push('?*');
+  const member = components.filter(Boolean).join('/');
   const exact = compileCargoGlob(member);
   if (!exact) return null;
+  // After ** the iterator compares the next component with a directory
+  // entry. No entry has an empty name. Other repeated separators fold.
+  if (components.some((part, i) => part === '' && components[i - 1] === '**'))
+    return Object.assign(() => null, { spellings: () => [].values(), directoriesOnly });
   const parts = globParts(member);
   const steps = memberSteps(parts);
   if (parts.some(part => part.startsWith('.'))) {

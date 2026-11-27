@@ -13,6 +13,7 @@ import {
   isExplicitContractScope,
   resolveCargoWorkspace,
   scopeMatchesPath,
+  workspaceMemberPattern,
 } from '../runtime/cargo-workspace.mjs';
 import { rustContractCrateFindings } from '../runtime/project-blueprint.mjs';
 
@@ -229,6 +230,56 @@ test('a terminal Cargo globstar needs a directory entry even when ordinary files
   const ordinary = resolve(dir + '/*');
   assert.deepEqual(ordinary.members, []);
   assert.deepEqual(ordinary.unsupported, []);
+});
+
+test('Cargo preserves an empty component read from a globstar directory listing', () => {
+  const member = 'vault/a/node/Hub/Adapter';
+  for (const [pattern, selected] of [
+    ['vault/**//node/Hub/**', false],
+    ['vault/**///node/Hub/**', false],
+    ['vault/**//**/Adapter', false],
+    ['vault/a/node/Hub/**//', false],
+    ['vault/a/node/Hub/**/', true],
+    ['vault//**/node/Hub/**', true],
+    ['vault/*//node/Hub/**', true],
+    ['vault/**/node//Hub/**', true],
+  ]) {
+    assert.equal(workspaceMemberPattern('tools/format', '../..//' + pattern), workspaceMemberPattern('', pattern));
+    const result = resolveCargoWorkspace({
+      manifests: {
+        'Cargo.toml': { workspace: { members: [pattern] } },
+        [member + '/Cargo.toml']: { package: { name: 'adapter' } },
+      },
+    });
+    assert.deepEqual(
+      result.members.map(pkg => pkg.root),
+      selected ? [member] : [],
+      pattern,
+    );
+    assert.deepEqual(
+      result.unsupported.map(row => row.reason),
+      selected ? [] : ['member-glob-no-match'],
+      pattern,
+    );
+  }
+});
+
+test('a trailing separator requires a directory when a Cargo member glob matches only a file', () => {
+  for (const [pattern, requiresDirectory] of [
+    ['vault/.p*', false],
+    ['vault/.p*/', true],
+    ['vault/.p*//', true],
+  ]) {
+    const result = resolveCargoWorkspace({
+      manifests: { 'Cargo.toml': { workspace: { members: [pattern] } } },
+      files: ['vault/.preferences'],
+    });
+    assert.deepEqual(
+      result.unsupported.map(row => row.reason),
+      requiresDirectory ? ['member-glob-no-match'] : [],
+      pattern,
+    );
+  }
 });
 
 test('Cargo expands dot entries only at a directory that the member pattern actually reached', () => {
