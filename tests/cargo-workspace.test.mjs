@@ -282,6 +282,21 @@ test('a trailing separator requires a directory when a Cargo member glob matches
   }
 });
 
+test('Cargo member lookups apply the directory requirement to known files', () => {
+  const names = new CargoDirectoryNames(['vault/x']);
+  for (const [pattern, entry, fileMatch] of [
+    ['vault/.p*/', 'vault/.preferences', null],
+    ['vault/**/x/**/', 'vault/x/.preferences', null],
+    ['vault/.*/*/', 'vault/.preferences', null],
+    ['vault/.*/*', 'vault/.preferences', 'vault/.preferences'],
+  ]) {
+    const match = cargoMemberMatcher(pattern, names);
+    assert.equal(match(entry), entry, pattern);
+    assert.equal(match(entry, false), fileMatch, pattern);
+    assert.deepEqual([...match.spellings(entry, false)], fileMatch === null ? [] : [fileMatch], pattern);
+  }
+});
+
 test('Cargo expands dot entries only at a directory that the member pattern actually reached', () => {
   const packages = {
     'vault/slots': 'slots',

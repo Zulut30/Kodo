@@ -372,6 +372,7 @@ function navigationMatcher(parts, steps, navigation, names, directoriesOnly) {
     return spellings;
   }
   function* spellings(dir, directory = true) {
+    if (directoriesOnly && !directory) return;
     if (generation !== names.paths.size) {
       for (const row of shared.rows) row.clear();
       generation = names.paths.size;
@@ -411,15 +412,20 @@ export function cargoMemberMatcher(pattern, names) {
   }
   const recursive = parts.indexOf('**');
   if (recursive !== parts.lastIndexOf('**')) {
-    const spellings = dir => walkMemberSpellings(steps, dir, names);
-    return Object.assign(dir => spellings(dir).next().value ?? null, { spellings, directoriesOnly });
+    const spellings = (dir, directory = true) =>
+      directoriesOnly && !directory ? [].values() : walkMemberSpellings(steps, dir, names);
+    return Object.assign((dir, directory = true) => spellings(dir, directory).next().value ?? null, {
+      spellings,
+      directoriesOnly,
+    });
   }
-  const match = dir => {
+  const match = (dir, directory = true) => {
+    if (directoriesOnly && !directory) return null;
     if (exact.test(dir)) return dir;
     return windows ? singleMemberSpelling(steps, recursive, dir, names) : null;
   };
-  function* spellings(dir) {
-    const result = match(dir);
+  function* spellings(dir, directory = true) {
+    const result = match(dir, directory);
     if (result !== null) yield result;
   }
   return Object.assign(match, { spellings, directoriesOnly });
