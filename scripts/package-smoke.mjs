@@ -20,7 +20,8 @@ async function packArchive(scratch, npmOptions, env) {
       env,
     },
   );
-  const packages = JSON.parse(packed.stdout);
+  // npm 11 returns an array. npm 12 keys the same package entries by name.
+  const packages = Object.values(JSON.parse(packed.stdout));
   assert.equal(packages.length, 1, 'pack must produce exactly one Kodo archive');
   const archiveName = packages[0].filename;
   assert.equal(path.basename(archiveName), archiveName, 'pack archive must stay in the temporary directory');
