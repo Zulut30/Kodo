@@ -15,7 +15,7 @@ node cli/index.mjs install <category/name> [...] --client <name|all> --target <p
 node cli/index.mjs init --preset <nextjs|dotnet|wordpress> --client <name|all> --target <project> [--dry-run] [--json]
 node cli/index.mjs validate [--json]
 kodo registry stats [--json]
-kodo gc [--project PATH] [--apply] [--worktrees] [--branches] [--refs] [--json]
+kodo gc [--project PATH] [--apply] [--worktrees] [--branches] [--refs] [--min-age-minutes N] [--json]
 
 kodo init [--project PATH]
 kodo doctor [--client codex|claude-code] [--mode quick|standard|deep] [--live] [--json]

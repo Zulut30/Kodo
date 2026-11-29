@@ -1,58 +1,100 @@
 import assert from 'node:assert/strict';
 import childProcess, { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { collectGarbage } from '../runtime/gc.mjs';
+import { markTaskWorktree } from '../runtime/project-worktree-gc.mjs';
 import { Store } from '../runtime/store.mjs';
+import { makeWorktree } from '../runtime/workspace.mjs';
+
 const cli = fileURLToPath(new URL('../cli/index.mjs', import.meta.url));
+const git = (cwd, ...args) =>
+  execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const adminOf = cwd => git(cwd, 'rev-parse', '--absolute-git-dir');
+const allBranches = repo => git(repo, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').split(/\r?\n/);
 function initRepo(dir) {
-  mkdirSync(dir, { recursive: true });
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  git('init', '-b', 'main');
-  git('config', 'user.name', 'Fixture');
-  git('config', 'user.email', 'fixture@example.org');
-  git('commit', '--allow-empty', '-m', 'base');
-  return git;
+  mkdirSync(dir);
+  git(dir, 'init', '-b', 'main');
+  git(dir, 'config', 'user.name', 'Fixture');
+  git(dir, 'config', 'user.email', 'fixture@example.org');
+  writeFileSync(path.join(dir, 'base.txt'), 'base\n');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-m', 'base');
 }
-test('GC plans without mutations, guards recent and unmerged worktrees, and applies clean removals', t => {
+function oldCheckout(cwd) {
+  const admin = adminOf(cwd),
+    old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  for (const filename of [cwd, admin, ...['HEAD', 'index', 'gitdir'].map(f => path.join(admin, f))])
+    utimesSync(filename, old, old);
+}
+function fixture(t) {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'kodo-gc-'));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const repo = path.join(temp, 'primary');
-  const kodoHome = path.join(temp, 'empty-kodo-home');
-  const git = initRepo(repo);
-  for (const name of ['clean', 'dirty', 'active', 'missing', 'ignored', 'unmerged-wt']) {
-    git('worktree', 'add', '-b', name, path.join(temp, name));
-  }
-  execFileSync('git', ['commit', '--allow-empty', '-m', 'unmerged-work'], {
-    cwd: path.join(temp, 'unmerged-wt'),
-    stdio: 'ignore',
+  t.after(() => {
+    assert.equal(path.dirname(path.resolve(temp)), path.resolve(os.tmpdir()));
+    assert.match(path.basename(temp), /^kodo-gc-/);
+    rmSync(temp, { recursive: true, force: true });
   });
-  rmSync(path.join(temp, 'missing'), { recursive: true });
-  writeFileSync(path.join(temp, 'dirty', 'new'), 'keep');
-  writeFileSync(path.join(repo, '.git', 'info', 'exclude'), 'private.txt\n');
-  writeFileSync(path.join(temp, 'ignored', 'private.txt'), 'keep');
-  git('switch', '-c', 'unmerged');
-  git('commit', '--allow-empty', '-m', 'unique');
-  git('switch', 'main');
-  git('branch', 'merged');
-  git('branch', 'stable');
-  git('config', 'init.defaultBranch', 'stable');
-  git('update-ref', 'refs/kodo/transport/test', 'HEAD');
-  const cwd = path.join(temp, 'active', 'sub');
-  mkdirSync(cwd);
-  const env = { ...process.env, KODO_HOME: kodoHome };
-  const invoke = (...args) =>
-    spawnSync(process.execPath, [cli, 'gc', '--project', repo, '--json', ...args], { cwd, env, encoding: 'utf8' });
-  const run = (...args) => {
-    const p = invoke(...args);
-    assert.equal(p.status, 0, p.stderr);
-    return JSON.parse(p.stdout);
+  const repo = path.join(temp, 'primary'),
+    home = path.join(temp, 'state');
+  initRepo(repo);
+  const save = operation => {
+    const store = new Store(home);
+    try {
+      return operation(store);
+    } finally {
+      store.close();
+    }
   };
+  async function managed(id, { project = repo, state = 'succeeded', branchOnly = false, marked = false } = {}) {
+    const worktreeRoot = path.join(temp, 'managed worktrees', id);
+    const headSha = git(project, 'rev-parse', 'HEAD');
+    const run = save(store =>
+      store.createRun({
+        id,
+        project,
+        worktreeRoot,
+        cwd: path.join(worktreeRoot, 'integration'),
+        branch: 'kodo/' + id,
+        state,
+        baseSha: headSha,
+        headSha,
+      }),
+    );
+    await makeWorktree(project, run.cwd, run.branch, headSha, marked ? { onCreated: () => markTaskWorktree(run) } : {});
+    if (branchOnly) git(project, 'worktree', 'remove', '--', run.cwd);
+    return run;
+  }
+  const invoke = (args, cwd = repo) =>
+    spawnSync(process.execPath, [cli, 'gc', '--project', repo, '--json', ...args], {
+      cwd,
+      env: { ...process.env, KODO_HOME: home },
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+  const gc = (args = [], cwd = repo) => {
+    const result = invoke(args, cwd);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    return JSON.parse(result.stdout);
+  };
+  return { temp, repo, home, save, managed, invoke, gc };
+}
+
+test('GC validates its options and never creates missing Kodo state, even for a merged kodo/ branch', t => {
+  const { home, repo, gc, invoke } = fixture(t);
+  git(repo, 'branch', 'kodo/manual');
   for (const flags of [
     ['--apply', '--oops'],
     ['--apply', '--apply'],
@@ -61,101 +103,220 @@ test('GC plans without mutations, guards recent and unmerged worktrees, and appl
     ['--min-age-minutes'],
     ['--min-age-minutes', '-1'],
     ['--min-age-minutes', 'abc'],
-  ]) {
-    assert.equal(invoke(...flags).status, 1);
+  ])
+    assert.equal(invoke(flags).status, 1);
+  for (const flags of [[], ['--apply', '--branches']]) {
+    const report = gc(flags);
+    assert.deepEqual(report.branches.removable, []);
+    assert.ok(report.branches.skipped.some(row => row.name === 'kodo/manual' && row.reason));
+    assert.ok(allBranches(repo).includes('kodo/manual'));
+    assert.equal(existsSync(home), false);
   }
-  const defaultPlan = run();
-  assert.equal(defaultPlan.schemaVersion, 1);
-  assert.equal(defaultPlan.mode, 'dry-run');
-  assert.equal(defaultPlan.minAgeMinutes, 60);
-  assert.ok(defaultPlan.worktrees.skipped.some(row => row.path.endsWith('clean') && row.reason === 'recent'));
-  assert.ok(defaultPlan.branches.skipped.some(row => row.name === 'clean' && row.reason === 'protected'));
-  assert.equal(existsSync(path.join(kodoHome, 'state.sqlite')), false, 'gc must not create SQLite state');
-
-  const plan = run('--min-age-minutes', '0');
-  assert.equal(plan.mode, 'dry-run');
-  assert.deepEqual(plan.worktrees.removed, []);
-  assert.deepEqual(plan.branches.removed, []);
-  assert.ok(plan.worktrees.removable.some(row => row.path.endsWith('clean')));
-  assert.ok(plan.worktrees.skipped.some(row => row.path.endsWith('dirty') && row.reason === 'dirty'));
-  assert.ok(plan.worktrees.skipped.some(row => row.path.endsWith('unmerged-wt') && row.reason === 'unmerged'));
-  assert.ok(existsSync(path.join(temp, 'clean')));
-  assert.equal(run('--refs').refs.count, 1);
-  const branchesOnly = run('--branches', '--min-age-minutes', '0');
-  assert.ok(branchesOnly.branches.skipped.some(row => row.name === 'clean' && row.reason === 'protected'));
-  assert.deepEqual(branchesOnly.worktrees.removable, []);
-
-  const applied = run('--apply', '--min-age-minutes', '0');
-  assert.equal(applied.mode, 'apply');
-  assert.deepEqual(applied.worktrees.failed, []);
-  assert.deepEqual(applied.branches.failed, []);
-  assert.ok(applied.branches.removed.some(row => row.name === 'merged'));
-  assert.ok(applied.branches.removed.some(row => row.name === 'clean'));
-  assert.ok(applied.worktrees.removed.some(row => row.path.endsWith('missing')));
-  assert.equal(existsSync(path.join(temp, 'clean')), false);
-  for (const name of ['primary', 'active', 'ignored', 'dirty', 'unmerged-wt'])
-    assert.ok(existsSync(path.join(temp, name, '.git')));
-  const branches = git('branch', '--format=%(refname:short)').split(/\r?\n/);
-  for (const name of ['dirty', 'main', 'active', 'ignored', 'unmerged', 'unmerged-wt', 'stable'])
-    assert.ok(branches.includes(name));
-  assert.ok(!branches.includes('merged'));
-  git('rev-parse', 'refs/kodo/transport/test');
 });
 
-function partialCleanupFixture(t) {
-  const temp = mkdtempSync(path.join(os.tmpdir(), 'kodo-gc-partial-'));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const repo = path.join(temp, 'primary');
-  const stateHome = path.join(temp, 'state');
-  const git = initRepo(repo);
-  const live = path.join(temp, 'clean');
-  const stale = path.join(temp, 'stale');
-  git('worktree', 'add', '-b', 'clean', live);
-  git('worktree', 'add', '-b', 'stale', stale);
-  rmSync(stale, { recursive: true });
-  return { temp, repo, stateHome, git, live, stale };
-}
+test('Default GC selects only terminal Kodo resources in this project; the apply flags are independent', async t => {
+  const { temp, repo, gc, managed, save } = fixture(t);
+  const clean = await managed('finished', { marked: true });
+  const bookmark = await managed('done-branch', { branchOnly: true });
+  const recent = await managed('recent');
+  const manual = path.join(temp, 'foreign');
+  git(repo, 'worktree', 'add', '-b', 'support/lts', manual);
+  for (const name of ['support/bookmark', 'kodo/manual']) git(repo, 'branch', name);
+  oldCheckout(manual);
+  oldCheckout(clean.cwd);
 
-test('GC reports pending stale metadata when a protected stale checkout prevents prune', t => {
-  const { temp, repo, stateHome, git, live, stale } = partialCleanupFixture(t);
-  const active = path.join(temp, 'active');
-  git('worktree', 'add', '-b', 'kodo/active', active);
-  const store = new Store(stateHome);
-  store.createRun({ id: 'active', project: repo, cwd: active, branch: 'kodo/active', state: 'executing' });
-  store.db.close();
-  rmSync(active, { recursive: true });
-  const r = spawnSync(
-    process.execPath,
-    [cli, 'gc', '--project', repo, '--worktrees', '--apply', '--min-age-minutes', '0', '--json'],
-    {
-      cwd: repo,
-      env: { ...process.env, KODO_HOME: stateHome },
-      encoding: 'utf8',
-      windowsHide: true,
-    },
-  );
-  const { worktrees } = JSON.parse(r.stdout);
-  assert.equal(r.status, 1);
-  assert.deepEqual(
-    worktrees.removed.map(row => row.path),
-    [live],
-  );
-  assert.deepEqual(
-    worktrees.failed.map(row => row.path),
-    [stale],
-  );
-  assert.ok(worktrees.skipped.some(row => row.path === active && row.reason === 'active-run'));
-  assert.match(git('worktree', 'list', '--porcelain'), /branch refs\/heads\/kodo\/active/);
-  assert.match(git('worktree', 'list', '--porcelain'), /branch refs\/heads\/stale/);
+  const other = path.join(temp, 'other');
+  initRepo(other);
+  const foreign = await managed('same-name', { project: other });
+  // Even the name and recorded tip match the local ref, but this run belongs to another project.
+  const otherTip = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'branch', foreign.branch, otherTip);
+  save(store => store.updateRun(foreign.id, { headSha: otherTip }));
+  const protectedNames = ['main', 'support/bookmark', 'support/lts', 'kodo/manual', foreign.branch, recent.branch];
+
+  const dry = gc();
+  assert.equal(dry.schemaVersion, 1);
+  assert.equal(dry.mode, 'dry-run');
+  assert.equal(dry.minAgeMinutes, 60);
+  assert.deepEqual(dry.worktrees.removable, [{ path: clean.cwd }]);
+  assert.deepEqual(dry.branches.removable.map(row => row.name).sort(), [bookmark.branch, clean.branch].sort());
+  for (const name of protectedNames) assert.ok(dry.branches.skipped.some(row => row.name === name && row.reason));
+  assert.ok(dry.worktrees.skipped.some(row => row.path === recent.cwd && row.reason === 'recent'));
+  assert.ok(dry.worktrees.skipped.some(row => row.path === manual && row.reason));
+  assert.deepEqual(dry.worktrees.removed, []);
+  assert.deepEqual(dry.branches.removed, []);
+  assert.ok(existsSync(clean.cwd));
+  assert.ok(allBranches(repo).includes(bookmark.branch));
+
+  const branch = gc(['--branches', '--apply']);
+  assert.deepEqual(branch.branches.removed, [{ name: bookmark.branch }]);
+  assert.deepEqual(branch.worktrees.removable, []);
+  assert.ok(branch.branches.skipped.some(row => row.name === clean.branch && row.reason === 'protected'));
+  const work = gc(['--worktrees', '--apply']);
+  assert.deepEqual(work.worktrees.removed, [{ path: clean.cwd }]);
+  assert.deepEqual(work.branches.removed, []);
+  assert.equal(existsSync(clean.cwd), false);
+  assert.ok(allBranches(repo).includes(clean.branch));
+  assert.deepEqual(gc(['--apply']).branches.removed, [{ name: clean.branch }]);
+  assert.deepEqual(allBranches(repo).sort(), protectedNames.sort());
+  assert.equal(git(manual, 'branch', '--show-current'), 'support/lts');
 });
 
-test('GC preserves completed removals when Git cannot refresh the prune inventory', async t => {
-  const { repo, stateHome, live, stale } = partialCleanupFixture(t);
+test('GC preserves unavailable attached and detached worktrees including reflog, unique tip and restored status', async t => {
+  const { temp, repo, gc, managed } = fixture(t);
+  const live = await managed('clean'),
+    unavailable = await managed('offline'),
+    active = await managed('active-offline', { state: 'implementing' });
+  // Also exercise partial cleanup: available terminal work is removed while unavailable registrations survive.
+  const detached = path.join(temp, 'detached'),
+    away = path.join(temp, 'volume');
+  git(repo, 'worktree', 'add', '--detach', detached);
+  writeFileSync(path.join(detached, 'private.txt'), 'unique\n');
+  git(detached, 'add', '.');
+  git(detached, 'commit', '-m', 'only on detached HEAD');
+  const tip = git(detached, 'rev-parse', 'HEAD'),
+    admin = adminOf(detached);
+  const reflog = readFileSync(path.join(admin, 'logs', 'HEAD'));
+  renameSync(detached, away);
+  renameSync(unavailable.cwd, unavailable.cwd + '-away');
+  renameSync(active.cwd, active.cwd + '-away');
+  for (const flags of [[], ['--apply']]) {
+    const report = gc([...flags, '--min-age-minutes', '0']);
+    assert.deepEqual(report.worktrees.removable, [{ path: live.cwd }]);
+    assert.deepEqual(report.worktrees.failed, []);
+    assert.deepEqual(report.worktrees.removed, flags.length ? [{ path: live.cwd }] : []);
+    for (const p of [detached, unavailable.cwd])
+      assert.ok(report.worktrees.skipped.some(row => row.path === p && row.reason === 'unavailable'));
+    assert.ok(report.worktrees.skipped.some(row => row.path === active.cwd && row.reason === 'active-run'));
+    assert.ok(report.branches.skipped.some(row => row.name === unavailable.branch && row.reason === 'protected'));
+  }
+  assert.equal(existsSync(live.cwd), false);
+  assert.ok(git(repo, 'rev-list', '--all').split(/\r?\n/).includes(tip));
+  assert.deepEqual(readFileSync(path.join(admin, 'logs', 'HEAD')), reflog);
+  renameSync(away, detached);
+  renameSync(unavailable.cwd + '-away', unavailable.cwd);
+  assert.equal(git(detached, 'status', '--porcelain'), '');
+  assert.equal(git(detached, 'rev-parse', 'HEAD'), tip);
+  assert.equal(readFileSync(path.join(detached, 'private.txt'), 'utf8'), 'unique\n');
+  assert.equal(git(unavailable.cwd, 'branch', '--show-current'), unavailable.branch);
+});
+
+test('GC guards active, leased, dirty, ignored, unmerged, current and unverifiable managed checkouts', async t => {
+  const { temp, home, repo, save, managed, gc } = fixture(t);
+  git(repo, 'update-ref', 'refs/kodo/transport/test', 'HEAD');
+  git(repo, 'config', 'init.defaultBranch', 'stable');
+  git(repo, 'branch', 'stable');
+  git(repo, 'config', 'core.excludesFile', path.join(temp, 'ignore'));
+  writeFileSync(path.join(temp, 'ignore'), 'private.txt\n');
+  const runs = {};
+  for (const id of [
+    'active',
+    'leased',
+    'dirty',
+    'ignored',
+    'unmerged',
+    'current',
+    'tampered',
+    'other-path',
+    'index',
+    'locked',
+  ])
+    runs[id] = await managed(id, { state: id === 'active' ? 'implementing' : 'succeeded' });
+  save(store => store.acquireLease('run:leased', 'worker', { ttlMs: 300000 }));
+  writeFileSync(path.join(runs.dirty.cwd, 'base.txt'), 'edited\n');
+  writeFileSync(path.join(runs.ignored.cwd, 'private.txt'), 'do not remove\n');
+  git(runs.unmerged.cwd, 'commit', '--allow-empty', '-m', 'not integrated');
+  save(store => store.updateRun('unmerged', { headSha: git(runs.unmerged.cwd, 'rev-parse', 'HEAD') }));
+  const cwd = path.join(runs.current.cwd, 'subdir');
+  mkdirSync(cwd);
+  writeFileSync(path.join(adminOf(runs.tampered.cwd), 'kodo-task-worktree'), 'tampered:1:2:3');
+  const moved = path.join(temp, 'manual-checkout');
+  git(repo, 'worktree', 'move', runs['other-path'].cwd, moved);
+  git(runs.index.cwd, 'update-index', '--assume-unchanged', 'base.txt');
+  writeFileSync(path.join(runs.index.cwd, 'base.txt'), 'hidden\n');
+  git(repo, 'worktree', 'lock', runs.locked.cwd);
+
+  const report = gc(['--apply', '--min-age-minutes', '0'], cwd);
+  assert.deepEqual(report.worktrees.removable, []);
+  assert.deepEqual(report.branches.removable, []);
+  for (const [id, reason] of Object.entries({
+    active: 'active-run',
+    leased: 'active-run',
+    dirty: 'dirty',
+    ignored: 'dirty',
+    unmerged: 'unmerged',
+    current: 'protected',
+    tampered: 'unowned',
+    index: 'unverified-index',
+    locked: 'locked',
+  })) {
+    assert.ok(
+      report.worktrees.skipped.some(row => row.path === runs[id].cwd && row.reason === reason),
+      id,
+    );
+    assert.ok(existsSync(path.join(runs[id].cwd, '.git')));
+  }
+  assert.ok(report.worktrees.skipped.some(row => row.path === moved && row.reason === 'unowned'));
+  for (const id of ['active', 'leased'])
+    assert.ok(report.branches.skipped.some(row => row.name === runs[id].branch && row.reason === 'active-run'));
+  assert.equal(readFileSync(path.join(runs.ignored.cwd, 'private.txt'), 'utf8'), 'do not remove\n');
+  assert.equal(gc(['--refs']).refs.count, 1);
+  git(repo, 'rev-parse', 'refs/kodo/transport/test');
+
+  writeFileSync(path.join(home, 'state.sqlite'), 'not a sqlite database');
+  const corrupt = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(corrupt.worktrees.removable, []);
+  assert.deepEqual(corrupt.branches.removable, []);
+  assert.ok(
+    corrupt.branches.skipped.some(row => row.name === runs.active.branch && row.reason === 'active-run-unverified'),
+  );
+});
+
+test('GC uses the recorded tip merged into base even with a lagging HEAD and divergent upstream', async t => {
+  const { temp, repo, managed, gc } = fixture(t);
+  const remote = path.join(temp, 'origin.git');
+  git(repo, 'init', '--bare', remote);
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'branch', 'lagging-head');
+  git(repo, 'commit', '--allow-empty', '-m', 'main advanced');
+  const merged = await managed('merged', { branchOnly: true });
+  const unusual = await managed('we#ird-é');
+  const changed = await managed('reused', { branchOnly: true });
+  const target = await managed('alias-target', { branchOnly: true });
+  git(repo, 'symbolic-ref', 'refs/heads/support/bookmark', 'refs/heads/' + target.branch);
+  git(repo, 'branch', '-f', changed.branch, 'lagging-head');
+  git(repo, 'switch', '-c', 'upstream-only', 'lagging-head');
+  git(repo, 'commit', '--allow-empty', '-m', 'diverged');
+  git(repo, 'push', 'origin', 'upstream-only:refs/heads/topic');
+  git(repo, 'branch', '--set-upstream-to=origin/topic', merged.branch);
+  git(repo, 'switch', 'lagging-head');
+  const applied = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(applied.branches.removed.map(row => row.name).sort(), [merged.branch, unusual.branch].sort());
+  assert.deepEqual(applied.worktrees.removed, [{ path: unusual.cwd }]);
+  assert.ok(applied.branches.skipped.some(row => row.name === changed.branch && row.reason === 'head-changed'));
+  assert.ok(allBranches(repo).includes(changed.branch));
+  assert.equal(git(repo, 'rev-parse', 'support/bookmark'), target.headSha);
+});
+
+test('GC keeps a ref moved after the last ancestry check, while reporting earlier removals', async t => {
+  const { repo, home, managed } = fixture(t);
+  const clean = await managed('first', { branchOnly: true });
+  const raced = await managed('second', { branchOnly: true });
+  git(repo, 'commit', '--allow-empty', '-m', 'newer user tip');
+  const newer = git(repo, 'rev-parse', 'HEAD');
   const spawn = childProcess.spawnSync;
-  let inventories = 0;
+  let moved = false;
   t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
-    if (command === 'git' && args.includes('worktree') && args.includes('list') && ++inventories === 2)
-      return { status: 1, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    if (
+      !moved &&
+      command === 'git' &&
+      ((args.includes('update-ref') &&
+        String(options.input ?? '').includes('delete refs/heads/' + raced.branch + '\0')) ||
+        (args.includes('branch') && args.includes('-D') && args.includes(raced.branch)))
+    ) {
+      git(repo, 'update-ref', 'refs/heads/' + raced.branch, newer, raced.headSha);
+      moved = true;
+    }
     return spawn(command, args, options);
   });
   syncBuiltinESMExports();
@@ -163,136 +324,129 @@ test('GC preserves completed removals when Git cannot refresh the prune inventor
     t.mock.restoreAll();
     syncBuiltinESMExports();
   });
-  const { worktrees } = await collectGarbage({
+  const report = await collectGarbage({ project: repo, stateHome: home, branches: true, apply: true });
+  assert.ok(moved);
+  assert.equal(git(repo, 'rev-parse', raced.branch), newer);
+  assert.deepEqual(report.branches.removed, [{ name: clean.branch }]);
+  assert.deepEqual(report.branches.removable, [{ name: clean.branch }]);
+  assert.ok(report.branches.skipped.some(row => row.name === raced.branch && row.reason === 'head-changed'));
+});
+
+test('GC follows the explicit project base, preserves that ref and stops when the local base is absent', async t => {
+  const { repo, managed, gc } = fixture(t);
+  const integrated = await managed('integrated');
+  git(repo, 'branch', 'release/maintenance');
+  git(repo, 'commit', '--allow-empty', '-m', 'only on main');
+  const mainOnly = await managed('main-only');
+  const mainBookmark = await managed('main-bookmark', { branchOnly: true });
+  const config = baseBranch => writeFileSync(path.join(repo, 'kodo.config.json'), JSON.stringify({ baseBranch }));
+  config('release/maintenance');
+
+  const dry = gc(['--min-age-minutes', '0']);
+  assert.deepEqual(dry.worktrees.removable, [{ path: integrated.cwd }]);
+  assert.deepEqual(dry.branches.removable, [{ name: integrated.branch }]);
+  assert.ok(dry.branches.skipped.some(row => row.name === 'release/maintenance' && row.reason === 'protected'));
+  assert.ok(dry.worktrees.skipped.some(row => row.path === mainOnly.cwd && row.reason === 'unmerged'));
+  assert.ok(dry.branches.skipped.some(row => row.name === mainBookmark.branch && row.reason === 'unmerged'));
+  assert.deepEqual(gc(['--branches', '--apply']).branches.removed, []);
+
+  config('release/missing');
+  const missing = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(missing.worktrees.removable, []);
+  assert.deepEqual(missing.branches.removable, []);
+  assert.equal(git(integrated.cwd, 'rev-parse', 'HEAD'), integrated.headSha);
+
+  config(integrated.branch); // A completed run's ref and checkout can become the project's base.
+  const protectedBase = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(protectedBase.worktrees.removed, []);
+  assert.deepEqual(protectedBase.branches.removed, []);
+  assert.equal(git(integrated.cwd, 'rev-parse', 'HEAD'), integrated.headSha);
+
+  config('release/maintenance');
+  const applied = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(applied.worktrees.removed, [{ path: integrated.cwd }]);
+  assert.deepEqual(applied.branches.removed, [{ name: integrated.branch }]);
+  assert.equal(git(repo, 'rev-parse', 'release/maintenance'), integrated.headSha);
+  assert.equal(git(mainOnly.cwd, 'rev-parse', 'HEAD'), mainOnly.headSha);
+  assert.equal(git(repo, 'rev-parse', mainBookmark.branch), mainBookmark.headSha);
+});
+
+test('GC retains a worktree moved at Git removal time and reports already completed work', async t => {
+  const { repo, home, managed } = fixture(t);
+  const first = await managed('a-done'),
+    second = await managed('z-offline');
+  const admin = adminOf(second.cwd),
+    moved = second.cwd + '-moved';
+  const spawn = childProcess.spawn;
+  t.mock.method(childProcess, 'spawn', (command, args, options) => {
+    if (command === 'git' && args.includes('worktree') && args.includes('remove') && args.at(-1) === second.cwd)
+      renameSync(second.cwd, moved);
+    return spawn(command, args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const report = await collectGarbage({
     project: repo,
-    stateHome,
+    stateHome: home,
     worktrees: true,
     apply: true,
     minAgeMinutes: 0,
   });
-  assert.equal(inventories, 2);
+  assert.deepEqual(report.worktrees.removed, [{ path: first.cwd }]);
   assert.deepEqual(
-    worktrees.removed.map(row => row.path),
-    [live],
+    report.worktrees.failed.map(row => row.path),
+    [second.cwd],
   );
-  assert.deepEqual(
-    worktrees.failed.map(row => row.path),
-    [stale],
-  );
-  assert.equal(existsSync(live), false);
+  assert.ok(existsSync(path.join(admin, 'HEAD')));
+  assert.equal(existsSync(first.cwd), false);
+  renameSync(moved, second.cwd);
+  assert.equal(git(second.cwd, 'status', '--porcelain'), '');
 });
 
-test('GC deletes merged branches cleanly when HEAD lags behind base or branches track an upstream', t => {
-  const temp = mkdtempSync(path.join(os.tmpdir(), 'kodo-gc-lag-'));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const remote = path.join(temp, 'remote.git');
-  execFileSync('git', ['init', '--bare', remote], { stdio: 'ignore' });
-  const repo = path.join(temp, 'primary');
-  const kodoHome = path.join(temp, 'kodo-home');
-  const git = initRepo(repo);
-  git('remote', 'add', 'origin', remote);
-  git('branch', 'lagging-head');
-  git('commit', '--allow-empty', '-m', 'main-advance');
-  git('push', '-u', 'origin', 'main');
-  git('branch', 'merged2');
-  git('branch', 'we#ird-é');
-  git('worktree', 'add', '-b', 'spaced', path.join(temp, 'wt with space'));
-  // Give merged2 an upstream that points to a distinct commit so `git branch -d` would refuse.
-  git('checkout', '-b', 'upstream-only', 'lagging-head');
-  git('commit', '--allow-empty', '-m', 'remote-diverge');
-  git('push', 'origin', 'upstream-only:refs/heads/merged2');
-  git('branch', '--set-upstream-to=origin/merged2', 'merged2');
-  // Leave primary checkout on a branch lagging behind main.
-  git('checkout', 'lagging-head');
-  git('branch', '-D', 'upstream-only');
-
-  const env = { ...process.env, KODO_HOME: kodoHome };
-  const result = spawnSync(
-    process.execPath,
-    [cli, 'gc', '--project', repo, '--apply', '--min-age-minutes', '0', '--json'],
-    { cwd: repo, env, encoding: 'utf8' },
-  );
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-  const report = JSON.parse(result.stdout);
-  assert.deepEqual(report.worktrees.failed, []);
-  assert.deepEqual(report.branches.failed, []);
-  assert.ok(report.worktrees.removed.some(row => row.path.endsWith('wt with space')));
-  for (const name of ['merged2', 'spaced', 'we#ird-é'])
-    assert.ok(
-      report.branches.removed.some(row => row.name === name),
-      `expected ${name} removed`,
-    );
-  const remaining = git('branch', '--format=%(refname:short)').split(/\r?\n/);
-  assert.ok(remaining.includes('main'));
-  assert.ok(remaining.includes('lagging-head'));
-  assert.ok(!remaining.includes('merged2'));
+test('GC keeps a managed ref in use by a rebase in another checkout', async t => {
+  const { repo, temp, managed, gc } = fixture(t);
+  git(repo, 'branch', 'other-base');
+  writeFileSync(path.join(repo, 'base.txt'), 'merged feature\n');
+  git(repo, 'commit', '-am', 'feature on main');
+  const run = await managed('rebasing', { branchOnly: true });
+  git(repo, 'switch', 'other-base');
+  writeFileSync(path.join(repo, 'base.txt'), 'incompatible feature\n');
+  git(repo, 'commit', '-am', 'conflicting base');
+  const checkout = path.join(temp, 'rebasing');
+  git(repo, 'worktree', 'add', checkout, run.branch);
+  const conflict = spawnSync('git', ['rebase', 'other-base'], { cwd: checkout, encoding: 'utf8', windowsHide: true });
+  assert.equal(conflict.status, 1);
+  assert.equal(git(checkout, 'branch', '--show-current'), '');
+  assert.deepEqual(gc(['--apply', '--branches']).branches.removed, []);
+  git(checkout, 'rebase', '--abort');
+  assert.equal(git(checkout, 'branch', '--show-current'), run.branch);
+  assert.equal(git(checkout, 'rev-parse', 'HEAD'), run.headSha);
 });
 
-test('GC protects active Kodo runs, task markers without terminal state, and fails closed on unreadable state', t => {
-  const temp = mkdtempSync(path.join(os.tmpdir(), 'kodo-gc-runs-'));
-  t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const repo = path.join(temp, 'primary');
-  const kodoHome = path.join(temp, 'kodo-home');
-  const git = initRepo(repo);
-
-  const activeWt = path.join(temp, 'run-active');
-  const leasedWt = path.join(temp, 'run-leased');
-  const doneWt = path.join(temp, 'run-done');
-  const orphanMarkerWt = path.join(temp, 'run-orphan-marker');
-  git('worktree', 'add', '-b', 'kodo/run-active', activeWt);
-  git('worktree', 'add', '-b', 'kodo/run-leased', leasedWt);
-  git('worktree', 'add', '-b', 'kodo/run-done', doneWt);
-  git('worktree', 'add', '-b', 'kodo/run-orphan', orphanMarkerWt);
-
-  const adminOf = wt => execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: wt, encoding: 'utf8' }).trim();
-  writeFileSync(path.join(adminOf(doneWt), 'kodo-task-worktree'), 'run-done:1:2:3');
-  writeFileSync(path.join(adminOf(orphanMarkerWt), 'kodo-task-worktree'), 'run-unknown:1:2:3');
-
-  const store = new Store(kodoHome);
-  store.createRun({ id: 'run-active', project: repo, cwd: activeWt, branch: 'kodo/run-active', state: 'executing' });
-  store.createRun({ id: 'run-leased', project: repo, cwd: leasedWt, branch: 'kodo/run-leased', state: 'succeeded' });
-  store.acquireLease('run:run-leased', 'worker', { ttlMs: 60000 });
-  store.createRun({ id: 'run-done', project: repo, cwd: doneWt, branch: 'kodo/run-done', state: 'succeeded' });
-  store.db.close();
-
-  const env = { ...process.env, KODO_HOME: kodoHome };
-  const applied = spawnSync(
-    process.execPath,
-    [cli, 'gc', '--project', repo, '--apply', '--min-age-minutes', '0', '--json'],
-    { cwd: repo, env, encoding: 'utf8' },
-  );
-  assert.equal(applied.status, 0, applied.stderr + applied.stdout);
-  const report = JSON.parse(applied.stdout);
-  assert.ok(report.worktrees.skipped.some(row => row.path.endsWith('run-active') && row.reason === 'active-run'));
-  assert.ok(report.worktrees.skipped.some(row => row.path.endsWith('run-leased') && row.reason === 'active-run'));
-  assert.ok(
-    report.worktrees.skipped.some(row => row.path.endsWith('run-orphan-marker') && row.reason === 'active-run'),
-  );
-  assert.ok(report.worktrees.removed.some(row => row.path.endsWith('run-done')));
-  assert.ok(existsSync(activeWt));
-  assert.ok(existsSync(leasedWt));
-  assert.ok(existsSync(orphanMarkerWt));
-  assert.equal(existsSync(doneWt), false);
-  assert.ok(report.branches.skipped.some(row => row.name === 'kodo/run-active' && row.reason === 'active-run'));
-  assert.ok(report.branches.skipped.some(row => row.name === 'kodo/run-leased' && row.reason === 'active-run'));
-
-  // Corrupt state.sqlite must fail closed for kodo/* branches and marked worktrees.
-  writeFileSync(path.join(kodoHome, 'state.sqlite'), 'not a sqlite database');
-  const corrupt = spawnSync(process.execPath, [cli, 'gc', '--project', repo, '--min-age-minutes', '0', '--json'], {
-    cwd: repo,
-    env,
-    encoding: 'utf8',
-  });
-  assert.equal(corrupt.status, 0, corrupt.stderr);
-  const corruptReport = JSON.parse(corrupt.stdout);
-  assert.ok(
-    corruptReport.worktrees.skipped.some(
-      row => row.path.endsWith('run-active') && row.reason === 'active-run-unverified',
-    ),
-  );
-  assert.ok(
-    corruptReport.branches.skipped.some(
-      row => row.name === 'kodo/run-active' && row.reason === 'active-run-unverified',
-    ),
-  );
+test('GC binds integrated engine nodes to their terminal run, recorded location and head', async t => {
+  const { repo, managed, gc, save } = fixture(t);
+  const run = await managed('task');
+  const node = {
+    id: 'build',
+    branch: run.branch + '-build',
+    cwd: path.join(run.worktreeRoot, 'build'),
+    baseSha: run.baseSha,
+  };
+  await makeWorktree(repo, node.cwd, node.branch, node.baseSha);
+  git(node.cwd, 'commit', '--allow-empty', '-m', 'implemented');
+  node.headSha = git(node.cwd, 'rev-parse', 'HEAD');
+  node.status = 'integrated';
+  git(run.cwd, 'merge', '--ff-only', node.branch);
+  save(store => store.updateRun(run.id, { headSha: node.headSha, nodes: { build: node } }));
+  git(repo, 'worktree', 'remove', node.cwd);
+  const before = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(before.worktrees.removable, []);
+  assert.ok(before.branches.skipped.some(row => row.name === node.branch && row.reason === 'unmerged'));
+  git(repo, 'merge', '--ff-only', run.branch);
+  const after = gc(['--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(after.worktrees.removed, [{ path: run.cwd }]);
+  assert.deepEqual(after.branches.removed.map(row => row.name).sort(), [run.branch, node.branch].sort());
 });

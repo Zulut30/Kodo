@@ -41,6 +41,13 @@ async function ownershipRecord(run) {
   return [run.id, dir.dev, dir.ino, dir.birthtimeNs].join(':');
 }
 
+// Only the original registered directory can satisfy the marker written by markTaskWorktree.
+export async function ownedTaskMarker(run) {
+  const file = await registration(run).catch(() => null);
+  if (!file || !(await lstat(file).catch(() => null))?.isFile()) return null;
+  return (await readFile(file, 'utf8')) === (await ownershipRecord(run)) ? file : null;
+}
+
 // Called inside makeWorktree's repository lock only after a successful git worktree add.
 export async function markTaskWorktree(run) {
   const file = await registration(run);
@@ -52,7 +59,7 @@ export async function markTaskWorktree(run) {
 }
 
 // Git status can omit empty trees or collapse an entire ignored cache to one record.
-async function regularTree(directory) {
+export async function regularTree(directory) {
   const pending = [directory];
   while (pending.length) {
     const current = pending.pop();
@@ -105,13 +112,8 @@ async function removeOwned(run, head, renew) {
   }
   if (!existing.isDirectory() || existing.isSymbolicLink()) return 'incomplete';
   if (!(await lstat(path.join(run.cwd, '.git')).catch(() => null))?.isFile()) return 'incomplete';
-  const file = await registration(run).catch(() => null);
-  if (
-    !file ||
-    !(await lstat(file).catch(() => null))?.isFile() ||
-    (await readFile(file, 'utf8')) !== (await ownershipRecord(run))
-  )
-    return 'incomplete';
+  const file = await ownedTaskMarker(run);
+  if (!file) return 'incomplete';
   const cwd = await realpath(run.cwd);
   if (
     (await raw(cwd, ['branch', '--show-current'])) !== run.branch ||
@@ -127,7 +129,7 @@ async function removeOwned(run, head, renew) {
   return 'removed';
 }
 
-function terminalHead(run, snapshot) {
+export function terminalHead(run, snapshot) {
   if (run.executor?.kind === 'external') {
     if (run.externalCompletion?.integration?.status === 'integrated') return run.externalCompletion.headSha;
     if (run.state === 'cancelled' && run.externalAbandon?.attemptId === run.directorBinding.attemptId)
