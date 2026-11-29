@@ -359,8 +359,7 @@ async function worktrees(project, trees, context) {
   return report;
 }
 
-// Porcelain omits the attached branch while a rebase or bisect has temporarily detached HEAD.
-// Git's branch porcelain protects these refs; update-ref needs the same protection explicitly.
+// A rebase or bisect can still be using a branch after detaching HEAD.
 function busyBranches(kept, adminRoot) {
   const busy = new Set(kept.map(t => t.branch));
   if (!kept.some(t => t.detached)) return busy;
@@ -412,31 +411,13 @@ function branchReason(name, ref, kept, busy, planned, context) {
   }
 }
 
-async function branches(project, refs, kept, planned, context) {
+function inspectBranches(refs, kept, planned, context) {
   const report = section();
   const busy = busyBranches(kept, context.adminRoot);
   for (const [name, ref] of refs) {
-    const reason = branchReason(name, ref, kept, busy, planned, context);
-    await record(context, report, { name }, name, reason, async confirm => {
-      const current = worktreeList(project);
-      const keep = branchReason(name, ref, current, busyBranches(current, context.adminRoot), new Set(), context);
-      if (keep) return keep;
-      const changed = confirm();
-      if (changed) return changed;
-      // Verify the base and delete just this direct ref at its recorded tip in one Git transaction.
-      const base = 'refs/heads/' + context.base;
-      const branch = 'refs/heads/' + name;
-      const input = ['verify ' + base, context.baseSha, 'delete ' + branch, ref.tip, ''];
-      try {
-        git(project, ['update-ref', '--no-deref', '--stdin', '-z'], input.join('\0'));
-      } catch (error) {
-        const actual = lines(git(project, ['for-each-ref', '--format=%(refname) %(objectname)', base, branch]));
-        if (!actual.includes(branch + ' ' + ref.tip)) return 'head-changed';
-        if (!actual.includes(base + ' ' + context.baseSha)) return 'base-changed';
-        throw error;
-      }
-      return null;
-    });
+    // git switch can select this ref before any worktree reports it as checked out.
+    const reason = branchReason(name, ref, kept, busy, planned, context) ?? 'shared-branch';
+    report.skipped.push({ name, reason });
   }
   return report;
 }
@@ -494,7 +475,7 @@ export async function collectGarbage(options) {
     treeReport = options.worktrees ? await worktrees(project, trees, context) : section();
     const planned = new Set((options.apply ? treeReport.removed : treeReport.removable).map(row => fold(row.path)));
     const kept = trees.filter(tree => !planned.has(fold(tree.path)));
-    branchReport = options.branches ? await branches(project, refsByName, kept, planned, context) : section();
+    branchReport = options.branches ? inspectBranches(refsByName, kept, planned, context) : section();
   } finally {
     context.store?.close();
   }

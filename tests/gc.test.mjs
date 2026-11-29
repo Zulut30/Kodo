@@ -139,7 +139,14 @@ test('Default GC selects only terminal Kodo resources in this project; the apply
   assert.equal(dry.mode, 'dry-run');
   assert.equal(dry.minAgeMinutes, 60);
   assert.deepEqual(dry.worktrees.removable, [{ path: clean.cwd }]);
-  assert.deepEqual(dry.branches.removable.map(row => row.name).sort(), [bookmark.branch, clean.branch].sort());
+  assert.deepEqual(dry.branches.removable, []);
+  assert.deepEqual(
+    dry.branches.skipped
+      .filter(row => row.reason === 'shared-branch')
+      .map(row => row.name)
+      .sort(),
+    [bookmark.branch, clean.branch].sort(),
+  );
   for (const name of protectedNames) assert.ok(dry.branches.skipped.some(row => row.name === name && row.reason));
   assert.ok(dry.worktrees.skipped.some(row => row.path === recent.cwd && row.reason === 'recent'));
   assert.ok(dry.worktrees.skipped.some(row => row.path === manual && row.reason));
@@ -149,7 +156,8 @@ test('Default GC selects only terminal Kodo resources in this project; the apply
   assert.ok(allBranches(repo).includes(bookmark.branch));
 
   const branch = gc(['--branches', '--apply']);
-  assert.deepEqual(branch.branches.removed, [{ name: bookmark.branch }]);
+  assert.deepEqual(branch.branches.removed, []);
+  assert.equal(git(repo, 'rev-parse', bookmark.branch), bookmark.headSha);
   assert.deepEqual(branch.worktrees.removable, []);
   assert.ok(branch.branches.skipped.some(row => row.name === clean.branch && row.reason === 'protected'));
   const work = gc(['--worktrees', '--apply']);
@@ -157,8 +165,8 @@ test('Default GC selects only terminal Kodo resources in this project; the apply
   assert.deepEqual(work.branches.removed, []);
   assert.equal(existsSync(clean.cwd), false);
   assert.ok(allBranches(repo).includes(clean.branch));
-  assert.deepEqual(gc(['--apply']).branches.removed, [{ name: clean.branch }]);
-  assert.deepEqual(allBranches(repo).sort(), protectedNames.sort());
+  assert.deepEqual(gc(['--apply']).branches.removed, []);
+  assert.deepEqual(allBranches(repo).sort(), [...protectedNames, clean.branch, bookmark.branch].sort());
   assert.equal(git(manual, 'branch', '--show-current'), 'support/lts');
 });
 
@@ -291,46 +299,60 @@ test('GC uses the recorded tip merged into base even with a lagging HEAD and div
   git(repo, 'branch', '--set-upstream-to=origin/topic', merged.branch);
   git(repo, 'switch', 'lagging-head');
   const applied = gc(['--apply', '--min-age-minutes', '0']);
-  assert.deepEqual(applied.branches.removed.map(row => row.name).sort(), [merged.branch, unusual.branch].sort());
+  assert.deepEqual(applied.branches.removed, []);
+  assert.equal(git(repo, 'rev-parse', merged.branch), merged.headSha);
+  assert.equal(git(repo, 'rev-parse', unusual.branch), unusual.headSha);
   assert.deepEqual(applied.worktrees.removed, [{ path: unusual.cwd }]);
   assert.ok(applied.branches.skipped.some(row => row.name === changed.branch && row.reason === 'head-changed'));
   assert.ok(allBranches(repo).includes(changed.branch));
   assert.equal(git(repo, 'rev-parse', 'support/bookmark'), target.headSha);
 });
 
-test('GC keeps a ref moved after the last ancestry check, while reporting earlier removals', async t => {
-  const { repo, home, managed } = fixture(t);
-  const clean = await managed('first', { branchOnly: true });
-  const raced = await managed('second', { branchOnly: true });
-  git(repo, 'commit', '--allow-empty', '-m', 'newer user tip');
-  const newer = git(repo, 'rev-parse', 'HEAD');
-  const spawn = childProcess.spawnSync;
-  let moved = false;
-  t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
-    if (
-      !moved &&
-      command === 'git' &&
-      ((args.includes('update-ref') &&
-        String(options.input ?? '').includes('delete refs/heads/' + raced.branch + '\0')) ||
-        (args.includes('branch') && args.includes('-D') && args.includes(raced.branch)))
-    ) {
-      git(repo, 'update-ref', 'refs/heads/' + raced.branch, newer, raced.headSha);
-      moved = true;
-    }
-    return spawn(command, args, options);
+for (const checkout of ['primary', 'linked']) {
+  test(`GC preserves the branch while git switch is in progress in the ${checkout} checkout`, async t => {
+    const { temp, repo, home, managed } = fixture(t);
+    const run = await managed('finished', { branchOnly: true });
+    const cwd = checkout === 'primary' ? repo : path.join(temp, 'linked');
+    if (cwd !== repo) git(repo, 'worktree', 'add', '-b', 'other', cwd);
+    const from = git(cwd, 'symbolic-ref', '--short', 'HEAD');
+    const hooks = path.join(temp, 'hooks');
+    const output = path.join(temp, 'gc.json');
+    mkdirSync(hooks);
+    // The index is ready, but Git has not yet attached HEAD to the target branch.
+    writeFileSync(
+      path.join(hooks, 'post-index-change'),
+      [
+        '#!/bin/sh',
+        'set -eu',
+        'test ! -e "$GC_REPORT" || exit 0',
+        'git symbolic-ref --short HEAD > "$GC_REPORT.head"',
+        '"$GC_NODE" "$GC_CLI" gc --project "$GC_REPO" --branches --apply --json > "$GC_REPORT"',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+    execFileSync('git', ['-c', 'core.hooksPath=' + hooks, 'switch', run.branch], {
+      cwd,
+      env: {
+        ...process.env,
+        KODO_HOME: home,
+        GC_NODE: process.execPath,
+        GC_CLI: cli,
+        GC_REPO: repo,
+        GC_REPORT: output,
+      },
+      windowsHide: true,
+      stdio: 'pipe',
+    });
+    assert.equal(readFileSync(output + '.head', 'utf8').trim(), from);
+    const report = JSON.parse(readFileSync(output, 'utf8'));
+    assert.deepEqual(report.branches.removed, []);
+    assert.ok(report.branches.skipped.some(row => row.name === run.branch && row.reason === 'shared-branch'));
+    assert.equal(git(cwd, 'symbolic-ref', '--short', 'HEAD'), run.branch);
+    assert.equal(git(cwd, 'rev-parse', '--verify', 'HEAD'), run.headSha);
+    assert.equal(git(cwd, 'status', '--porcelain'), '');
   });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
-  const report = await collectGarbage({ project: repo, stateHome: home, branches: true, apply: true });
-  assert.ok(moved);
-  assert.equal(git(repo, 'rev-parse', raced.branch), newer);
-  assert.deepEqual(report.branches.removed, [{ name: clean.branch }]);
-  assert.deepEqual(report.branches.removable, [{ name: clean.branch }]);
-  assert.ok(report.branches.skipped.some(row => row.name === raced.branch && row.reason === 'head-changed'));
-});
+}
 
 test('GC follows the explicit project base, preserves that ref and stops when the local base is absent', async t => {
   const { repo, managed, gc } = fixture(t);
@@ -344,7 +366,8 @@ test('GC follows the explicit project base, preserves that ref and stops when th
 
   const dry = gc(['--min-age-minutes', '0']);
   assert.deepEqual(dry.worktrees.removable, [{ path: integrated.cwd }]);
-  assert.deepEqual(dry.branches.removable, [{ name: integrated.branch }]);
+  assert.deepEqual(dry.branches.removable, []);
+  assert.ok(dry.branches.skipped.some(row => row.name === integrated.branch && row.reason === 'shared-branch'));
   assert.ok(dry.branches.skipped.some(row => row.name === 'release/maintenance' && row.reason === 'protected'));
   assert.ok(dry.worktrees.skipped.some(row => row.path === mainOnly.cwd && row.reason === 'unmerged'));
   assert.ok(dry.branches.skipped.some(row => row.name === mainBookmark.branch && row.reason === 'unmerged'));
@@ -365,7 +388,8 @@ test('GC follows the explicit project base, preserves that ref and stops when th
   config('release/maintenance');
   const applied = gc(['--apply', '--min-age-minutes', '0']);
   assert.deepEqual(applied.worktrees.removed, [{ path: integrated.cwd }]);
-  assert.deepEqual(applied.branches.removed, [{ name: integrated.branch }]);
+  assert.deepEqual(applied.branches.removed, []);
+  assert.equal(git(repo, 'rev-parse', integrated.branch), integrated.headSha);
   assert.equal(git(repo, 'rev-parse', 'release/maintenance'), integrated.headSha);
   assert.equal(git(mainOnly.cwd, 'rev-parse', 'HEAD'), mainOnly.headSha);
   assert.equal(git(repo, 'rev-parse', mainBookmark.branch), mainBookmark.headSha);
@@ -448,5 +472,7 @@ test('GC binds integrated engine nodes to their terminal run, recorded location 
   git(repo, 'merge', '--ff-only', run.branch);
   const after = gc(['--apply', '--min-age-minutes', '0']);
   assert.deepEqual(after.worktrees.removed, [{ path: run.cwd }]);
-  assert.deepEqual(after.branches.removed.map(row => row.name).sort(), [run.branch, node.branch].sort());
+  assert.deepEqual(after.branches.removed, []);
+  assert.equal(git(repo, 'rev-parse', run.branch), node.headSha);
+  assert.equal(git(repo, 'rev-parse', node.branch), node.headSha);
 });
