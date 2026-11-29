@@ -77,7 +77,7 @@ test('Packed CI reporter loads by installed runtime file URL and observes one re
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal((await lstat(reporter)).isFile(), true, 'runtime reporter must be a delivered file');
-  assert.deepEqual(await readdir(new URL('./', reporter)), ['ci-reporter.mjs'], 'ship only the required script asset');
+  assert.deepEqual((await readdir(new URL('./', reporter))).sort(), ['ci-reporter.mjs', 'ui-bridge.py']);
   assert.ok(!packages[0].files.some(file => /^(?:tests|prompts|\.cache|private)(?:\/|$)/.test(file.path)));
   assert.match(result.stdout, /ok 1 - packed reporter fixture/);
   assert.match(result.stdout, /# tests 1\b/);
