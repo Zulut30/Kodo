@@ -1,10 +1,11 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, lstat, mkdir, realpath } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import os from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { execute } from './command.mjs';
+import { markGcCheckout } from './gc-ownership.mjs';
 import { secretFile, redact, stateHome, worktreeHome } from './security.mjs';
 export async function git(cwd, args, options = {}) {
   return (await execute('git', args, { cwd, ...options })).stdout.trim();
@@ -85,7 +86,7 @@ async function withLocalWorktreeTurn(key, action, remaining, timeoutError, signa
  * Serialize repository-wide worktree changes across checkouts and processes.
  * @template T
  * @param {string} project
- * @param {() => Promise<T>} action
+ * @param {(common: string) => Promise<T>} action
  * @param {AbortSignal} [signal]
  * @param {number} [waitMs] Maximum time to acquire the lock, independent of action duration.
  */
@@ -134,7 +135,7 @@ export async function withWorktreeLock(project, action, signal = undefined, wait
             if (left <= 0) throw timeoutError();
             await delay(Math.min(35, left), undefined, { signal });
           }
-          return await action();
+          return await action(common);
         } finally {
           // Closing rolls back the transaction. Process death releases the same OS lock.
           guard.close();
@@ -156,7 +157,7 @@ export async function makeWorktree(project, directory, branch, base, options = {
   const { signal } = options;
   return withWorktreeLock(
     project,
-    async () => {
+    async common => {
       await mkdir(path.dirname(directory), { recursive: true });
       const exists = await lstat(directory).catch(() => null);
       if (exists) {
@@ -172,11 +173,17 @@ export async function makeWorktree(project, directory, branch, base, options = {
             signal,
           })
         ).code === 0;
-      await git(
-        project,
-        branchExists ? ['worktree', 'add', directory, branch] : ['worktree', 'add', '-b', branch, directory, base],
-        { signal },
-      );
+      const args = branchExists
+        ? ['worktree', 'add', directory, branch]
+        : ['worktree', 'add', '-b', branch, directory, base];
+      const creation = branch.startsWith('kodo/') ? 'kodo-worktree-' + randomUUID() : null;
+      if (creation) {
+        await git(project, ['-c', 'core.logAllRefUpdates=true', ...args], {
+          signal,
+          env: { ...process.env, GIT_REFLOG_ACTION: creation },
+        });
+        await markGcCheckout(project, directory, branch, common, creation, signal);
+      } else await git(project, args, { signal });
       await options.onCreated?.();
       return directory;
     },

@@ -170,6 +170,174 @@ test('Default GC selects only terminal Kodo resources in this project; the apply
   assert.equal(git(manual, 'branch', '--show-current'), 'support/lts');
 });
 
+test('GC consumes checkout ownership and preserves manual replacements at the same path, branch and tip', async t => {
+  const { repo, managed, gc } = fixture(t);
+  const run = await managed('reuse');
+  const apply = ['--worktrees', '--apply', '--min-age-minutes', '0'];
+  assert.deepEqual(gc(['--branches', '--apply']).worktrees.removed, []);
+  assert.deepEqual(gc(apply).worktrees.removed, [{ path: run.cwd }]);
+  git(repo, 'worktree', 'add', run.cwd, run.branch);
+  assert.deepEqual(gc(apply).worktrees.removed, [], 'a new checkout at the original path belongs to the user');
+  assert.equal(git(run.cwd, 'rev-parse', 'HEAD'), run.headSha);
+  git(repo, 'worktree', 'remove', run.cwd);
+  git(repo, 'branch', '-d', run.branch);
+  git(repo, 'worktree', 'add', '-b', run.branch, run.cwd, run.headSha);
+  const repeat = gc(apply);
+  assert.deepEqual(repeat.worktrees.removed, []);
+  assert.deepEqual(repeat.branches.removed, []);
+  assert.equal(git(run.cwd, 'branch', '--show-current'), run.branch);
+});
+
+test('GC distinguishes a Kodo checkout of an existing branch and manual replacement before first cleanup', async t => {
+  const { repo, managed, gc } = fixture(t);
+  git(repo, 'branch', 'kodo/preexisting');
+  const borrowed = await managed('preexisting');
+  const replaced = await managed('before-first-gc', { branchOnly: true });
+  git(repo, 'update-ref', '-d', 'refs/heads/' + replaced.branch);
+  git(repo, 'worktree', 'add', '-b', replaced.branch, replaced.cwd, replaced.headSha);
+  await makeWorktree(repo, replaced.cwd, replaced.branch, replaced.baseSha); // resume a registered checkout
+  const result = gc(['--worktrees', '--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(result.worktrees.removed, [{ path: borrowed.cwd }]);
+  assert.deepEqual(result.branches.removed, []);
+  git(repo, 'worktree', 'remove', replaced.cwd);
+  assert.equal(git(repo, 'rev-parse', replaced.branch), replaced.headSha);
+  assert.equal(git(repo, 'rev-parse', borrowed.branch), borrowed.headSha);
+});
+
+test('GC keeps unmarked legacy checkouts and refuses a marker copied onto a replacement', async t => {
+  const { repo, managed, gc } = fixture(t);
+  const legacy = await managed('legacy');
+  const run = await managed('copied');
+  const marker = 'kodo-gc-worktree';
+  rmSync(path.join(adminOf(legacy.cwd), marker));
+  const oldProof = readFileSync(path.join(adminOf(run.cwd), marker));
+  git(repo, 'worktree', 'remove', run.cwd);
+  git(repo, 'worktree', 'add', run.cwd, run.branch);
+  writeFileSync(path.join(adminOf(run.cwd), marker), oldProof);
+  const result = gc(['--apply', '--worktrees', '--min-age-minutes', '0']);
+  for (const checkout of [legacy, run]) {
+    assert.ok(result.worktrees.skipped.some(row => row.path === checkout.cwd && row.reason === 'unowned'));
+    assert.equal(git(checkout.cwd, 'rev-parse', 'HEAD'), checkout.headSha);
+  }
+});
+
+test('worktree creation cannot issue ownership for a concurrently replaced checkout', async t => {
+  const { repo, home, managed, gc } = fixture(t);
+  const spawn = childProcess.spawn;
+  let swapped = false;
+  t.mock.method(childProcess, 'spawn', (command, args, options) => {
+    const child = spawn(command, args, options);
+    const idx = args.indexOf('-b');
+    if (!swapped && command === 'git' && args.includes('worktree') && idx !== -1) {
+      const [branch, cwd] = args.slice(idx + 1);
+      child.prependOnceListener('close', code => {
+        assert.equal(code, 0);
+        git(repo, 'worktree', 'remove', cwd);
+        git(repo, 'worktree', 'add', cwd, branch);
+        swapped = true;
+      });
+    }
+    return child;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await assert.rejects(managed('during-add'), /registration changed/);
+  assert.equal(swapped, true);
+  const store = new Store(home);
+  let run;
+  try {
+    run = store.getRun('during-add');
+  } finally {
+    store.close();
+  }
+  assert.equal(existsSync(path.join(adminOf(run.cwd), 'kodo-gc-worktree')), false);
+  assert.deepEqual(gc(['--worktrees', '--apply', '--min-age-minutes', '0']).worktrees.removed, []);
+  assert.equal(git(run.cwd, 'rev-parse', 'HEAD'), run.headSha);
+});
+
+test('Director marking refuses a checkout replaced after worktree creation but before its callback', async t => {
+  const { repo, temp } = fixture(t);
+  const id = 'director-replaced';
+  const worktreeRoot = path.join(temp, 'worktrees', id);
+  const run = { id, worktreeRoot, project: repo, cwd: path.join(worktreeRoot, 'integration'), branch: 'kodo/' + id };
+  await assert.rejects(
+    makeWorktree(repo, run.cwd, run.branch, 'HEAD', {
+      onCreated: async () => {
+        git(repo, 'worktree', 'remove', run.cwd);
+        git(repo, 'worktree', 'add', run.cwd, run.branch);
+        await markTaskWorktree(run);
+      },
+    }),
+    { code: 'worktree_ownership' },
+  );
+  assert.equal(existsSync(path.join(adminOf(run.cwd), 'kodo-task-worktree')), false);
+  assert.equal(git(run.cwd, 'branch', '--show-current'), run.branch);
+});
+
+test('GC uses the effective default main even when origin HEAD points to a different local branch', async t => {
+  const { repo, managed, gc } = fixture(t);
+  git(repo, 'switch', '-c', 'develop');
+  git(repo, 'commit', '--allow-empty', '-m', 'only merged into develop');
+  git(repo, 'update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  git(repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop');
+  const run = await managed('default-base');
+  const apply = ['--worktrees', '--apply', '--min-age-minutes', '0'];
+  for (const config of [undefined, {}]) {
+    if (config) writeFileSync(path.join(repo, 'kodo.config.json'), JSON.stringify(config));
+    const result = gc(apply);
+    assert.deepEqual(result.worktrees.removed, []);
+    assert.deepEqual(result.branches.removed, []);
+    assert.ok(result.worktrees.skipped.some(row => row.path === run.cwd && row.reason === 'unmerged'));
+  }
+  git(repo, 'branch', '-m', 'main', 'previous-main');
+  assert.ok(gc(apply).worktrees.skipped.some(row => row.path === run.cwd && row.reason === 'base-unavailable'));
+  git(repo, 'branch', 'main', run.headSha);
+  const merged = gc(apply);
+  assert.deepEqual(merged.worktrees.removed, [{ path: run.cwd }]);
+  assert.equal(git(repo, 'rev-parse', run.branch), run.headSha);
+});
+
+test('GC requires the saved run base as well as the current effective base', async t => {
+  const { repo, managed, gc, save } = fixture(t);
+  git(repo, 'branch', 'release/old-base');
+  git(repo, 'commit', '--allow-empty', '-m', 'only on main');
+  const run = await managed('changed-base');
+  save(store => store.updateRun(run.id, { config: { baseBranch: 'release/old-base' } }));
+  const apply = ['--worktrees', '--apply', '--min-age-minutes', '0'];
+  assert.ok(gc(apply).worktrees.skipped.some(row => row.path === run.cwd && row.reason === 'unmerged'));
+  git(repo, 'branch', '-d', 'release/old-base');
+  assert.ok(gc(apply).worktrees.skipped.some(row => row.path === run.cwd && row.reason === 'base-unavailable'));
+  git(repo, 'branch', 'release/old-base', run.headSha);
+  assert.deepEqual(gc(apply).worktrees.removed, [{ path: run.cwd }]);
+});
+
+test('GC checks the saved base ref again under the run lease', async t => {
+  const { repo, home, managed, save } = fixture(t);
+  git(repo, 'branch', 'old-main');
+  git(repo, 'commit', '--allow-empty', '-m', 'integrated');
+  git(repo, 'branch', 'release');
+  const run = await managed('base-race');
+  save(store => store.updateRun(run.id, { config: { baseBranch: 'release' } }));
+  const renew = Store.prototype.renewLease;
+  t.mock.method(Store.prototype, 'renewLease', function (...args) {
+    git(repo, 'branch', '-f', 'release', 'old-main');
+    return renew.apply(this, args);
+  });
+  const result = await collectGarbage({
+    project: repo,
+    stateHome: home,
+    worktrees: true,
+    apply: true,
+    minAgeMinutes: 0,
+  });
+  assert.deepEqual(result.worktrees.removed, []);
+  assert.ok(result.worktrees.skipped.some(row => row.path === run.cwd && row.reason === 'base-changed'));
+  assert.equal(git(run.cwd, 'rev-parse', 'HEAD'), run.headSha);
+});
+
 test('GC preserves unavailable attached and detached worktrees including reflog, unique tip and restored status', async t => {
   const { temp, repo, gc, managed } = fixture(t);
   const live = await managed('clean'),
@@ -396,7 +564,7 @@ test('GC follows the explicit project base, preserves that ref and stops when th
 });
 
 test('GC retains a worktree moved at Git removal time and reports already completed work', async t => {
-  const { repo, home, managed } = fixture(t);
+  const { repo, home, managed, gc } = fixture(t);
   const first = await managed('a-done'),
     second = await managed('z-offline');
   const admin = adminOf(second.cwd),
@@ -428,6 +596,10 @@ test('GC retains a worktree moved at Git removal time and reports already comple
   assert.equal(existsSync(first.cwd), false);
   renameSync(moved, second.cwd);
   assert.equal(git(second.cwd, 'status', '--porcelain'), '');
+  git(repo, 'worktree', 'add', first.cwd, first.branch);
+  const retry = gc(['--worktrees', '--apply', '--min-age-minutes', '0']);
+  assert.deepEqual(retry.worktrees.removed, [{ path: second.cwd }]);
+  assert.equal(git(first.cwd, 'branch', '--show-current'), first.branch);
 });
 
 test('GC keeps a managed ref in use by a rebase in another checkout', async t => {

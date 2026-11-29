@@ -4,6 +4,7 @@ import path from 'node:path';
 import { gitBoundary } from './command.mjs';
 import { gitWithoutFilters } from './ci-graph.mjs';
 import { normalizeConfig } from './config.mjs';
+import { ownsGcCheckout, registeredCheckout } from './gc-ownership.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { ownedTaskMarker, regularTree, terminalHead } from './project-worktree-gc.mjs';
 import { Store } from './store.mjs';
@@ -52,10 +53,9 @@ const lines = value =>
     .filter(Boolean);
 function projectBaseBranch(project) {
   const file = path.join(project, 'kodo.config.json');
-  if (!lstatSync(file, { throwIfNoEntry: false })) return null;
-  if (!statSync(file).isFile()) throw new Error('Invalid project config file');
-  const config = JSON.parse(readFileSync(file, 'utf8'));
-  if (!Object.hasOwn(config, 'baseBranch')) return null;
+  const present = lstatSync(file, { throwIfNoEntry: false });
+  if (present && !statSync(file).isFile()) throw new Error('Invalid project config file');
+  const config = present ? JSON.parse(readFileSync(file, 'utf8')) : {};
   const { baseBranch } = normalizeConfig(config);
   if (typeof baseBranch !== 'string' || !baseBranch) throw new Error('Invalid project baseBranch');
   return baseBranch;
@@ -84,14 +84,6 @@ function worktreeList(project) {
 function contains(root, child) {
   const rel = path.relative(fold(path.resolve(root)), fold(path.resolve(child)));
   return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep));
-}
-function registeredCheckout(tree, adminRoot) {
-  const pointer = path.join(tree.path, '.git');
-  if (!lstatSync(pointer).isFile()) return null;
-  const admin = realpathSync.native(git(tree.path, ['rev-parse', '--absolute-git-dir']).trimEnd());
-  if (!samePath(adminRoot, path.dirname(admin))) return null;
-  const back = readFileSync(path.join(admin, 'gitdir'), 'utf8').trimEnd();
-  return samePath(pointer, path.resolve(admin, back)) ? admin : null;
 }
 const fullSha = value => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value);
 const absolute = value => typeof value === 'string' && path.isAbsolute(value);
@@ -132,7 +124,7 @@ function addRunOwners(owners, run, head) {
 }
 
 function runInventory() {
-  return { unverified: false, activePaths: [], activeBranches: new Set(), owners: new Map() };
+  return { unverified: false, activePaths: [], activeBranches: new Set(), baseBranches: new Set(), owners: new Map() };
 }
 
 async function readRuns(home, project) {
@@ -155,6 +147,8 @@ async function readRuns(home, project) {
       for (const row of db.prepare('SELECT id, body FROM runs').iterate()) {
         const run = JSON.parse(String(row.body));
         const sameProject = absolute(run.project) && samePath(canonical(run.project), project);
+        if (sameProject && typeof run.config?.baseBranch === 'string')
+          inventory.baseBranches.add(run.config.baseBranch);
         let head;
         if (sameProject && row.id === run.id && !leases.has('run:' + run.id)) {
           if (run.directorBinding?.attemptId && ['succeeded', 'cancelled'].includes(run.state)) {
@@ -217,9 +211,25 @@ function activeWorktreeReason(tree, active) {
   return null;
 }
 
+function requiredBases(owner, context) {
+  const names = new Set([context.projectBase]);
+  if (owner.run.config && Object.hasOwn(owner.run.config, 'baseBranch')) names.add(owner.run.config.baseBranch);
+  return [...names].map(name => {
+    const ref = context.refsByName.get(name);
+    return { ref: 'refs/heads/' + name, tip: ref && !ref.symbolic ? ref.tip : null };
+  });
+}
+function basesUnchanged(project, bases) {
+  const current = lines(
+    git(project, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', ...bases.map(base => base.ref)]),
+  );
+  return bases.every(base => current.includes([base.ref, base.tip, ''].join('\0')));
+}
 function mergedReason(owner, context) {
-  if (!context.baseSha) return 'base-unavailable';
-  if (!isAncestor(context.project, owner.headSha, context.baseSha)) return 'unmerged';
+  for (const base of requiredBases(owner, context)) {
+    if (!base.tip) return 'base-unavailable';
+    if (!isAncestor(context.project, owner.headSha, base.tip)) return 'unmerged';
+  }
   return null;
 }
 
@@ -237,12 +247,13 @@ async function skipReason(tree, trees, context) {
     if (!owner || !samePath(owner.cwd, tree.path)) return 'unowned';
     if (tree.head !== owner.headSha) return 'head-changed';
     if (!samePath(tree.path, realpathSync.native(tree.path))) return 'unavailable';
-    const admin = registeredCheckout(tree, context.adminRoot);
+    const admin = registeredCheckout(tree.path, context.adminRoot);
     if (!admin) return 'unavailable';
     const marker = lstatSync(path.join(admin, TASK_WORKTREE_MARKER), { throwIfNoEntry: false });
     const integration = tree.branch === owner.run.branch;
-    if ((marker || (integration && owner.run.directorBinding)) && !(integration && (await ownedTaskMarker(owner.run))))
-      return 'unowned';
+    if (marker || (integration && owner.run.directorBinding)) {
+      if (!(integration && (await ownedTaskMarker(owner.run)))) return 'unowned';
+    } else if (!ownsGcCheckout(context.project, tree.path, tree.branch, admin)) return 'unowned';
     if (
       [
         'MERGE_HEAD',
@@ -300,19 +311,22 @@ async function withOwner(owner, context, action) {
     const token = store.acquireLease('run:' + owner.run.id, 'gc');
     if (!token) return 'active-run';
     try {
-      if (!isDeepStrictEqual(store.getRun(owner.run.id), owner.run)) return 'run-changed';
-      if (owner.run.directorBinding) {
-        context.director ??= await directorStore(store);
-        const snapshot = context.director.snapshot(owner.run.directorBinding.projectId);
-        if (
-          !samePath(canonical(snapshot.project.root), context.project) ||
-          terminalHead(owner.run, snapshot) !== owner.terminalHead
-        )
-          return 'run-changed';
-      }
+      if (owner.run.directorBinding) context.director ??= await directorStore(store);
+      const bases = requiredBases(owner, context);
       return await action(() => {
-        if (projectBaseBranch(context.project) !== context.projectBase) return 'base-changed';
-        return store.renewLease(token, 120000) ? null : 'active-run';
+        if (!store.renewLease(token, 120000)) return 'active-run';
+        if (!isDeepStrictEqual(store.getRun(owner.run.id), owner.run)) return 'run-changed';
+        if (owner.run.directorBinding) {
+          const snapshot = context.director.snapshot(owner.run.directorBinding.projectId);
+          if (
+            !samePath(canonical(snapshot.project.root), context.project) ||
+            terminalHead(owner.run, snapshot) !== owner.terminalHead
+          )
+            return 'run-changed';
+        }
+        if (projectBaseBranch(context.project) !== context.projectBase || !basesUnchanged(context.project, bases))
+          return 'base-changed';
+        return null;
       });
     } finally {
       store.releaseLease(token);
@@ -343,7 +357,6 @@ async function worktrees(project, trees, context) {
       if (!target || target.branch !== tree.branch || target.head !== tree.head) return 'registration-changed';
       const keep = await skipReason(target, current, context);
       if (keep) return keep;
-      if (git(project, ['rev-parse', 'refs/heads/' + context.base]).trim() !== context.baseSha) return 'base-changed';
       const changed = confirm();
       if (changed) return changed;
       // Git must still be able to enter this checkout when it starts. Run the removal from the
@@ -438,9 +451,9 @@ export async function collectGarbage(options) {
   const configured = git(project, ['config', '--default=', '--get', 'init.defaultBranch']).trim();
   const remoteBase = remote.replace(/^refs\/remotes\/origin\//, '');
   const projectBase = options.worktrees || options.branches ? projectBaseBranch(project) : null;
-  const base = projectBase ?? [remoteBase, 'main', 'master', configured].find(n => refsByName.has(n));
-  const baseRef = refsByName.get(base);
-  const protectedBranches = new Set(['main', 'master', configured, remoteBase, projectBase]);
+  const home = options.stateHome || stateHome();
+  const active = await readRuns(home, project);
+  const protectedBranches = new Set(['main', 'master', configured, remoteBase, projectBase, ...active.baseBranches]);
   for (const { symbolic } of refsByName.values()) {
     if (symbolic.startsWith('refs/heads/')) protectedBranches.add(symbolic.slice('refs/heads/'.length));
   }
@@ -448,14 +461,11 @@ export async function collectGarbage(options) {
   const adminRoot = path.join(realpathSync.native(common), 'worktrees');
   const now = typeof options.now === 'number' ? options.now : Date.now();
   const minAgeMinutes = options.minAgeMinutes ?? DEFAULT_MIN_AGE_MINUTES;
-  const home = options.stateHome || stateHome();
-  const active = await readRuns(home, project);
   const context = {
     apply: Boolean(options.apply),
-    base,
+    refsByName,
     projectBase,
     protectedBranches,
-    baseSha: baseRef && !baseRef.symbolic ? baseRef.tip : null,
     home,
     project,
     cwd: realpathSync.native(process.cwd()),

@@ -4,6 +4,7 @@ import { realpath as fsRealpath } from 'node:fs';
 import { promisify } from 'node:util';
 import { lstat, readdir, rmdir, readFile, writeFile } from 'node:fs/promises';
 import { gitWithoutFilters, inspectCurrentSource } from './ci-graph.mjs';
+import { ownsGcCheckout } from './gc-ownership.mjs';
 import { git, withWorktreeLock } from './workspace.mjs';
 import { noLinks, inside } from './toolchains.mjs';
 
@@ -51,11 +52,14 @@ export async function ownedTaskMarker(run) {
 // Called inside makeWorktree's repository lock only after a successful git worktree add.
 export async function markTaskWorktree(run) {
   const file = await registration(run);
-  if (!file)
+  const identity = file && (await ownershipRecord(run));
+  // A second Git client can replace the worktree between creation and the Director callback.
+  // Stamp only the directory whose creation makeWorktree has just attested.
+  if (!file || !ownsGcCheckout(run.project, run.cwd, run.branch, path.dirname(file)))
     throw Object.assign(new Error('Не удалось подтвердить регистрацию Git для отметки рабочей копии Kodo'), {
       code: 'worktree_ownership',
     });
-  await writeFile(file, await ownershipRecord(run), { flag: 'wx', mode: 0o600 });
+  await writeFile(file, identity, { flag: 'wx', mode: 0o600 });
 }
 
 // Git status can omit empty trees or collapse an entire ignored cache to one record.
