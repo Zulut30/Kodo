@@ -28,7 +28,7 @@ export async function fixture(t, files = {}, quality = {}) {
   t.after(async () => {
     assert.equal(path.dirname(base), path.resolve(os.tmpdir()));
     assert.match(path.basename(base), /^kodo-quality-test-/);
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 5 });
   });
   for (const [name, value] of Object.entries(files)) await put(project, name, value);
   await put(project, 'kodo.config.json', { schemaVersion: 1, quality });

@@ -6,13 +6,17 @@ Kodo объединяет каталог навыков и локальный и
 
 ## Установка CLI
 
-Пакет распространяется через [GitHub Release 1.2.0](https://github.com/Zulut30/Kodo/releases/tag/v1.2.0), без публикации в npm:
+Скачай архив `zulut30-kodo-*.tgz` и файл `SHA256SUMS` из одного выпуска. Открой PowerShell в каталоге загрузки. [Последний выпуск Kodo](https://github.com/Zulut30/Kodo/releases/latest)
 
 ```powershell
-npm install -g "https://github.com/Zulut30/Kodo/releases/download/v1.2.0/zulut30-kodo-1.2.0.tgz"
+$manifest = (Get-Content -Raw -LiteralPath ./SHA256SUMS).Trim()
+if ($manifest -notmatch '^([0-9a-f]{64})\s+\*?(zulut30-kodo-\d+\.\d+\.\d+\.tgz)$') { throw 'Некорректный SHA256SUMS' }
+$archive = Join-Path . $Matches[2]
+if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $Matches[1]) { throw 'SHA-256 архива не совпадает' }
+npm install -g $archive
 ```
 
-Если npm запрещает удалённые архивы (`EALLOWREMOTE`), скачай файл релиза, сверь SHA-256 с `SHA256SUMS` и установи его локально: `gh release download v1.2.0 -R Zulut30/Kodo`, затем `npm install -g ./zulut30-kodo-1.2.0.tgz`.
+С GitHub CLI оба файла можно скачать в пустой каталог одной командой `gh release download -R Zulut30/Kodo --pattern 'zulut30-kodo-*.tgz' --pattern SHA256SUMS`.
 
 `kodo init` включает [все 13 стандартных навыков](docs/DEFAULT-SKILLS.md) для Codex, Claude Code и OpenCode. Они также входят во все пресеты. Движок рассматривает их на каждом этапе; React/Next.js и monorepo-рекомендации применяются к соответствующим проектам.
 
@@ -111,7 +115,7 @@ node cli/index.mjs ui verify --project "D:\Projects\my-app" --json
 node cli/index.mjs security verify --project "D:\Projects\my-app" --json
 ```
 
-У старых проектов UI/security по умолчанию выключены; в конфигурации самого Kodo включены Semgrep/Gitleaks, UI выключен как неприменимый к CLI. `disabled` сохраняется как `passed:null`. Включённые проверки выполняет координатор после build/test и до review/delivery, с привязкой к head/config/pins и приватным evidence. `tools doctor --live` проверяет только локальные версии/import metadata, без модели или UI. [Pins, лицензии, setup, JSON и границы](docs/UI-TOOLS.md), [реальные квитанции и проверки](docs/archive/VALIDATION.md#интеграция-ui-security-и-контекста). UI/security gates входят в выпуски с 0.2.6, текущий — 1.2.0; изменения `main` после него попадают в пакет только со следующим выпуском.
+Kodo поддерживает проверки UI и security с версии 0.2.6. У ранее созданных проектов они по умолчанию выключены. В конфигурации самого Kodo включены Semgrep и Gitleaks. Для CLI проверка UI отключена и сохраняет `passed: null`. Координатор выполняет включённые проверки после сборки и тестов, перед ревью и доставкой. Результаты привязаны к коммиту, конфигурации, версиям инструментов и файлам доказательств. Команда `tools doctor --live` проверяет установленные версии и возможность импорта инструментов. [Настройка и границы проверок](docs/UI-TOOLS.md) · [Квитанции](docs/archive/VALIDATION.md#интеграция-ui-security-и-контекста)
 
 Для работы в desktop host сохраняй постоянный чат `Kodo · Диспетчер задач`. Координатор поручает реальную работу понятно названным видимым чатам через доступные app tools и после проверки архивирует только собственные завершённые worker-чаты. Диспетчер остаётся активным. CLI-native сессии сохраняются отдельно и автоматически видимыми чатами не становятся; универсальный desktop backend в CLI не заявляется. [Контракт чат-входа](skills/kodo-build-feature/SKILL.md).
 
@@ -188,6 +192,12 @@ kodo init --preset nextjs --client all --target "D:\Projects\my-app" --dry-run
 Установка пресета копирует инструкции и шаблоны; запуск через `run` выполняет рабочий процесс. Инструкции проекта из `AGENTS.md` и `CLAUDE.md` продолжают действовать.
 
 ## Состояние и доставка
+
+Команда `kodo gc --project . --json` показывает, какие временные рабочие копии завершённых запусков можно удалить. Kodo проверяет метку, записанную при создании копии, чистоту рабочего дерева и слияние коммита в базовую ветку проекта (по умолчанию `main`). Если во время запуска использовалась другая базовая ветка, коммит должен входить в обе. Минимальный возраст копии по умолчанию составляет 60 минут. Его можно изменить через `--min-age-minutes`.
+
+Проверь `worktrees.removable` перед запуском `kodo gc --project . --worktrees --apply`. Команда сохраняет локальные ветки, которыми может воспользоваться другой процесс Git. Для просмотра веток запусти `kodo gc --project . --branches --json`. В `branches.skipped` причина `shared-branch` отмечает слитую ветку завершённого запуска.
+
+Если очистка прервалась после переноса копии в соседний каталог `.kodo-gc-*`, пробный запуск показывает исходный путь и `recoveryPath` в `worktrees.skipped`. Повторный `--worktrees --apply` возвращает копию на исходное место, указывает её в `worktrees.restored` и заново проверяет условия удаления. Если исходный путь занят, обе копии сохраняются. Путь для восстановления указан в `worktrees.failed`. Команда `git worktree list` также показывает сохранённую копию.
 
 Компоненты установки хранятся в `.kodo/components/`, а lock содержит версии и SHA-256 управляемых файлов. Установщик отказывается перезаписывать чужой или изменённый файл. `--dry-run` проверяет план без записи. [Переход со старой установки](docs/MIGRATION.md).
 

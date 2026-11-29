@@ -636,18 +636,21 @@ test('Discovery keeps providers isolated by default and excludes unavailable mod
   const local = await discoverProviders({ client: 'codex' }, options);
   assert.ok(local.every(item => item.client === 'codex'));
   assert.equal(local.find(item => item.model === 'gpt-6.1-terra').available, false);
+  let codexSchema;
   const mixed = await discoverProviders(
     { client: 'claude-code', providers: 'both', primaryModel: 'sonnet' },
     {
       ...options,
       live: true,
       sessionImpl: async invocation => {
+        if (invocation.client === 'codex') codexSchema = invocation.schema;
         if (invocation.model === 'opus') throw new ProviderError('model unavailable');
         return { output: { ok: true } };
       },
     },
   );
   assert.equal(mixed[0].model, 'sonnet');
+  assert.deepEqual(codexSchema.properties.ok, { type: 'boolean', const: true });
   assert.ok(mixed.some(item => item.client === 'codex'));
   assert.equal(mixed.find(item => item.model === 'opus').available, false);
   assert.equal(mixed.find(item => item.model === 'sonnet').verified, true);
@@ -1171,6 +1174,7 @@ test('doctorProviders requires Gemini only for explicit standard/deep or model U
 
 test('doctorProviders live mode skips unconfigured optional keys and unselected clients', async () => {
   const called = [];
+  let probeSchema;
   const checks = await doctorProviders(
     {
       client: 'claude-code',
@@ -1185,6 +1189,7 @@ test('doctorProviders live mode skips unconfigured optional keys and unselected 
       },
       runSessionImpl: async request => {
         called.push(`session:${request.client}`);
+        probeSchema = request.schema;
         return { model: request.model, sessionId: 'live-session-1', output: { ok: true } };
       },
       analyzeGeminiImpl: async () => {
@@ -1202,6 +1207,7 @@ test('doctorProviders live mode skips unconfigured optional keys and unselected 
     },
   );
   assert.deepEqual(called, ['status:claude-code', 'session:claude-code', 'gemini']);
+  assert.deepEqual(probeSchema.properties.ok, { type: 'boolean', const: true });
   assert.equal(checks.find(item => item.provider === 'claude-code').live, true);
   assert.equal(checks.find(item => item.provider === 'gemini').live, true);
   assert.equal(checks.find(item => item.provider === 'jev').live, false);

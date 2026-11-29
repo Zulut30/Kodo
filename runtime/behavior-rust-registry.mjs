@@ -255,7 +255,7 @@ async function healthyCheckout(cwd, checkout) {
 /**
  * Remove and add the base checkout again, under the repository's worktree lock, also after a
  * cancelled gate (no signal, bounded waits): `worktree remove --force --force`; a directory that
- * survives is deleted only when it lies inside the registry home; then `worktree prune` and `add`.
+ * survives is deleted only when it lies inside the registry home. Git reattaches this exact path.
  */
 async function rebuildCheckout(cwd, home, checkout, baseSha) {
   await withWorktreeLock(
@@ -268,8 +268,10 @@ async function rebuildCheckout(cwd, home, checkout, baseSha) {
       const options = { cwd, allowFailure: true, timeoutMs: 60000 };
       await execute('git', ['worktree', 'remove', '--force', '--force', checkout], options);
       if (existsSync(checkout)) rmSync(checkout, { recursive: true, force: true });
-      await execute('git', ['worktree', 'prune'], options);
-      await execute('git', ['worktree', 'add', '--detach', '--quiet', checkout, baseSha], { cwd, timeoutMs: 600000 });
+      await execute('git', ['worktree', 'add', '--force', '--detach', '--quiet', '--', checkout, baseSha], {
+        cwd,
+        timeoutMs: 600000,
+      });
     },
     undefined,
     120000,

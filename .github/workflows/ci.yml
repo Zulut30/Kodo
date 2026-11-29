@@ -146,12 +146,18 @@ jobs:
       passed: ${{ steps.verify.outputs.passed }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci --ignore-scripts
+      - name: Check Kodo module boundaries against the Git base
+        env:
+          ARCHITECTURE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: node cli/index.mjs architecture check --base "$ARCHITECTURE_BASE" --json
       # The runtime installer requires existing Python 3.12 and uv; CI owns setup.
       - name: Set up Python 3.12 for Semgrep
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

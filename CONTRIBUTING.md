@@ -31,6 +31,8 @@ node cli/index.mjs validate
 
 ## Храповики
 
+В Kodo включён Architecture Guardian. После коммита запусти в чистой рабочей копии `kodo architecture check --base <SHA-базы> --json`. В CI эту команду выполняет обязательное задание `ci-l2-ubuntu`, сравнивая проверяемую версию с базой PR. Границы между CLI, runtime и адаптерами заданы в `architecture.policy.json`, публичные точки входа перечислены в `architecture.contracts.json`.
+
 - **`lint` (oxlint 1.91.0)** — предупреждения запрещены. Вне `tests/` функция не длиннее 150 строк и не сложнее 40, файл — не длиннее 900 строк кода (`max-lines-per-function`, `complexity`, `max-lines`). Существующий долг помечен `-- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md`. Новых меток не добавляй. Метку, ставшую лишней после рефакторинга, lint требует удалить (`--report-unused-disable-directives`).
 - **`typecheck`** сравнивает число диагностик `tsc --checkJs` по каждой паре «файл + код ошибки» с `scripts/typecheck-baseline.json`. Рост или снижение счётчика завершает проверку с ошибкой. Замена одной диагностики другой с тем же кодом в том же файле может пройти. При снижении счётчиков проверь исправления и выполни `npm run typecheck -- --update`. Эта команда записывает текущие значения, включая выросшие. Перед коммитом сверь diff baseline и убедись, что число ошибок по каждой паре сохранилось или уменьшилось.
 - **`format:check`** — Prettier. Перед коммитом выполни `npm run format`.

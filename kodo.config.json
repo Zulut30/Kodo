@@ -10,6 +10,7 @@
   },
   "concurrency": 5,
   "repairRounds": 5,
+  "architecture": { "enabled": true },
   "uiVerification": { "enabled": false },
   "security": { "enabled": true, "autoInstall": true, "tools": ["semgrep", "gitleaks"] },
   "researchBudget": 40,

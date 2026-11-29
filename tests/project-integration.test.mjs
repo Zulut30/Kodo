@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm, lstat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, lstat, rename } from 'node:fs/promises';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { assertWorktreeLockHeld } from './helpers/worktree-lock.mjs';
@@ -338,14 +338,19 @@ test('An integration branch without a worktree is attached again without resetti
   assert.equal(await lstat(integration.worktree).catch(() => null), null);
   const attached = await ensureIntegration({ root: f.root, projectId, worktreeHome: f.worktreeHome });
   assert.deepEqual(attached, { ...integration, head: merged.mergeCommit });
+  const offline = path.join(f.worktreeHome, 'offline-user');
+  await git(f.root, ['worktree', 'add', '--detach', offline, 'HEAD']);
+  await git(offline, ['commit', '--allow-empty', '-m', 'Only in the offline worktree']);
+  const offlineHead = await git(offline, ['rev-parse', 'HEAD']);
+  await rename(offline, offline + '-away');
   // A directory deleted behind Git's back leaves a prunable registration.
   await rm(attached.worktree, { recursive: true, force: true });
   const spawn = childProcess.spawn;
-  let prunes = 0;
+  let repairs = 0;
   t.mock.method(childProcess, 'spawn', (command, args, options) => {
-    if (command === 'git' && args.includes('prune')) {
+    if (command === 'git' && args.includes('worktree') && args.includes('add') && args.at(-2) === attached.worktree) {
       assertWorktreeLockHeld(path.join(f.root, '.git'));
-      prunes++;
+      repairs++;
     }
     return spawn(command, args, options);
   });
@@ -355,7 +360,10 @@ test('An integration branch without a worktree is attached again without resetti
     syncBuiltinESMExports();
   });
   assert.deepEqual(await ensureIntegration({ root: f.root, projectId, worktreeHome: f.worktreeHome }), attached);
-  assert.equal(prunes, 1);
+  await rename(offline + '-away', offline);
+  assert.equal(await git(offline, ['rev-parse', '--verify', 'HEAD']), offlineHead);
+  assert.equal(await git(offline, ['status', '--porcelain']), '');
+  assert.equal(repairs, 1);
   assert.deepEqual(await f.user(), user);
 });
 
@@ -525,6 +533,13 @@ test('A linked checkout of the integration branch outside the canonical path is 
   );
   assert.equal(await git(foreign, ['rev-parse', 'HEAD']), before.head, "the user's linked checkout keeps its HEAD");
   assert.equal(await git(foreign, ['branch', '--show-current']), integrationBranch(projectId));
+  await rename(foreign, foreign + '-away');
+  await code(
+    ensureIntegration({ root: f.root, projectId, worktreeHome: f.worktreeHome }),
+    'project_integration_branch_busy',
+  );
+  await rename(foreign + '-away', foreign);
+  assert.equal(await git(foreign, ['rev-parse', 'HEAD']), before.head);
   assert.equal(await lstat(path.join(f.worktreeHome, `project-${projectId}`)).catch(() => null), null);
   assert.ok(scoped);
   // Once the user's checkout leaves the branch, Kodo attaches it at its own canonical path.
