@@ -2,13 +2,21 @@ name: Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - package.json
+      - package-lock.json
+      - registry.json
+      - scripts/package-smoke.mjs
+      - tests/fixtures/package-types.ts
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify-tag:
@@ -24,12 +32,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24.19.0'
+      - name: Verify tagged commit belongs to main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
       - name: Verify release version
         run: |
-          git merge-base --is-ancestor HEAD refs/remotes/origin/main
           node --input-type=commonjs <<'NODE'
-          const tag = process.env.GITHUB_REF_NAME;
           const version = require('./package.json').version;
+          const tag = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'v' + version : process.env.GITHUB_REF_NAME;
           if (!/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) ||
               tag !== 'v' + version || version !== require('./registry.json').version) process.exit(1);
           NODE
@@ -42,10 +52,11 @@ jobs:
       - name: Pack and checksum release assets
         id: pack
         run: |
+          version="$(node -p "require('./package.json').version")"
           mkdir "$RUNNER_TEMP/release-assets"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release-assets"
           cd "$RUNNER_TEMP/release-assets"
-          tarball="zulut30-kodo-${GITHUB_REF_NAME#v}.tgz"
+          tarball="zulut30-kodo-${version}.tgz"
           sha256sum "$tarball" > SHA256SUMS
           echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -80,6 +91,7 @@ jobs:
         run: node scripts/package-smoke.mjs --archive "$ARCHIVE"
 
   publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [verify-tag, smoke]
     runs-on: ubuntu-latest
     permissions:

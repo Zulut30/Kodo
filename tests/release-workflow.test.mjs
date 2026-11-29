@@ -22,12 +22,18 @@ function assertInOrder(section, tokens) {
 
 test('release jobs gate publication on a verified tag, fast checks and both native smoke runs', () => {
   assert.match(verify, /on:\n  push:\n    tags: \['v\*'\]/);
+  assert.ok(verify.includes('  pull_request:\n    paths:\n      - .github/workflows/release.yml'));
   assert.match(verify, /permissions:\n  contents: read\n/);
   assert.equal(workflow.match(/\bwrite\b/g).length, 3);
   assert.match(publish, /permissions:\n      contents: write\n      id-token: write\n      attestations: write/);
   for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) assert.match(action, /^actions\/[\w-]+@[a-f\d]{40}$/);
   assert.ok(verify.includes('fetch-depth: 0'));
-  assert.ok(verify.includes('git merge-base --is-ancestor HEAD refs/remotes/origin/main'));
+  assert.ok(
+    verify.includes(
+      "if: github.event_name == 'push'\n        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main",
+    ),
+  );
+  assert.ok(publish.includes("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"));
   for (const cmd of [
     'npm ci --ignore-scripts',
     'npm run validate',
@@ -50,7 +56,7 @@ test('both smoke runners and publication consume the same immutable release arti
     'npm run test:fast',
     'npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release-assets"',
     'cd "$RUNNER_TEMP/release-assets"',
-    'tarball="zulut30-kodo-${GITHUB_REF_NAME#v}.tgz"',
+    'tarball="zulut30-kodo-${version}.tgz"',
     'sha256sum "$tarball" > SHA256SUMS',
     'actions/upload-artifact@',
     'id: upload',
@@ -118,10 +124,10 @@ test('package smoke rejects changed archive bytes or a manifest for another file
 
 test('executes tag guard for valid, mismatched and malformed versions', () => {
   const guard = workflow.split("<<'NODE'\n")[1].split('\n          NODE')[0];
-  const check = (tag, pkg, registry) =>
+  const check = (tag, pkg, registry, event = 'push') =>
     runInNewContext(guard, {
       process: {
-        env: { GITHUB_REF_NAME: tag },
+        env: { GITHUB_REF_NAME: tag, GITHUB_EVENT_NAME: event },
         exit() {
           throw Error('rejected');
         },
@@ -129,6 +135,8 @@ test('executes tag guard for valid, mismatched and malformed versions', () => {
       require: name => ({ version: name === './package.json' ? pkg : registry }),
     });
   check('v1.2.0', '1.2.0', '1.2.0');
+  check('42/merge', '1.3.0', '1.3.0', 'pull_request');
+  assert.throws(() => check('42/merge', '1.3.0', '1.2.0', 'pull_request'), /rejected/);
   for (const args of [
     ['v1.2.1', '1.2.0', '1.2.0'],
     ['v1.2.0', '1.2.0', '1.2.1'],
