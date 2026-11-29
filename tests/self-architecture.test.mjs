@@ -7,6 +7,8 @@ import { readArchitectureGraph } from '../runtime/architecture-graph.mjs';
 import { evaluateArchitecture, validateArchitecturePolicy } from '../runtime/architecture-policy.mjs';
 const project = fileURLToPath(new URL('../', import.meta.url));
 test('Kodo product modules respect ESM boundaries and declare the exports of each cross-layer entry', async () => {
+  const config = JSON.parse(await readFile(new URL('../kodo.config.json', import.meta.url), 'utf8'));
+  assert.equal(config.architecture?.enabled, true, 'Kodo must run its own Architecture Guardian');
   const policy = validateArchitecturePolicy(
     JSON.parse(await readFile(new URL('../architecture.policy.json', import.meta.url), 'utf8')),
   );
