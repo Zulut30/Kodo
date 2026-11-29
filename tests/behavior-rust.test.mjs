@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -909,12 +910,19 @@ test('The test registry from libtest is compared on a full gate of a Rust projec
     assert.equal((await run(second, first.headSha)).testRegistry.status, 'compared');
     assert.equal(repo.git('-C', path.join(home, 'base-checkout'), 'rev-parse', 'HEAD'), first.headSha);
     assert.equal(worktrees(repo), 2);
+    const offline = path.join(home, 'offline-user');
+    repo.git('worktree', 'add', '--detach', offline, 'HEAD');
+    repo.git('-C', offline, 'commit', '--allow-empty', '-m', 'Only in the offline worktree');
+    const offlineHead = repo.git('-C', offline, 'rev-parse', 'HEAD');
+    renameSync(offline, offline + '-away');
     // A checkout deleted behind Git's back is still registered: it is removed and added again.
     rmSync(path.join(home, 'base-checkout'), { recursive: true, force: true });
     const third = repo.change({ 'README.md': '# three\n' });
     assert.equal((await run(third, second.headSha)).testRegistry.status, 'compared');
     assert.equal(repo.git('-C', path.join(home, 'base-checkout'), 'rev-parse', 'HEAD'), second.headSha);
-    assert.equal(worktrees(repo), 2);
+    renameSync(offline + '-away', offline);
+    assert.equal(repo.git('-C', offline, 'rev-parse', '--verify', 'HEAD'), offlineHead);
+    assert.equal(worktrees(repo), 3);
   });
   await t.test('a finished base registry is cached by commit and toolchain', async s => {
     const repo = repository(s, { ...files, 'registry.json': registry(libTarget(baseTests)) });

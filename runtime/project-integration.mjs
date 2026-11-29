@@ -91,9 +91,17 @@ export async function ensureIntegration({ root, projectId, worktreeHome }) {
     );
   let found = await holders();
   if (found.some(record => record.prunable)) {
-    // A registered directory is gone; drop only stale registrations and attach the
-    // surviving branch again below.
-    await withWorktreeLock(checkout, () => git(checkout, ['worktree', 'prune']));
+    await withWorktreeLock(checkout, async () => {
+      const live = await holders();
+      if (!live.some(record => record.prunable)) return;
+      if (live.length !== 1 || (await canonical(live[0].worktree)) !== own) fail('integration_branch_busy');
+      const existing = await lstat(expected).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (existing) fail('integration_worktree_invalid');
+      // A single force lets Git replace the missing checkout's registration at this exact path.
+      await git(checkout, ['worktree', 'add', '--force', '--', expected, branch]);
+    });
     found = await holders();
   }
   for (const record of found)
