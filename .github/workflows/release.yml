@@ -119,11 +119,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if release_state="$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq 'if .isPrerelease then "prerelease" elif .isDraft then "draft" else "published" end')"; then
             existing="$(mktemp -d "$RUNNER_TEMP/existing-release.XXXXXXXX")"
             gh release download "$GITHUB_REF_NAME" --dir "$existing" --pattern "$TARBALL" --pattern SHA256SUMS
             cmp "$existing/SHA256SUMS" SHA256SUMS
             cmp "$existing/$TARBALL" "$TARBALL"
+            case "$release_state" in
+              draft)
+                test "$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets | length')" = 2
+                gh release edit "$GITHUB_REF_NAME" --draft=false --verify-tag
+                ;;
+              published) ;;
+              *) echo "Existing release has unexpected state: $release_state" >&2; exit 1 ;;
+            esac
           else
             gh release create "$GITHUB_REF_NAME" "$TARBALL" SHA256SUMS --verify-tag --generate-notes
           fi
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false

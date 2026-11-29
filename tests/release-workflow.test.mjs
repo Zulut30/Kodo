@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -88,14 +88,74 @@ test('both smoke runners and publication consume the same immutable release arti
     '${{ runner.temp }}/release-assets/${{ env.TARBALL }}\n            ${{ runner.temp }}/release-assets/SHA256SUMS',
     'working-directory: ${{ runner.temp }}/release-assets',
     'GH_REPO: ${{ github.repository }}',
-    'if gh release view "$GITHUB_REF_NAME"',
+    'if release_state="$(gh release view "$GITHUB_REF_NAME"',
     'gh release download "$GITHUB_REF_NAME" --dir "$existing" --pattern "$TARBALL" --pattern SHA256SUMS',
     'cmp "$existing/SHA256SUMS" SHA256SUMS',
     'cmp "$existing/$TARBALL" "$TARBALL"',
+    'case "$release_state" in',
+    'draft)',
+    'gh release view "$GITHUB_REF_NAME" --json assets --jq',
+    'gh release edit "$GITHUB_REF_NAME" --draft=false --verify-tag',
+    'published)',
     'else',
     'gh release create "$GITHUB_REF_NAME" "$TARBALL" SHA256SUMS --verify-tag --generate-notes',
+    'gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq',
   ]);
-  assert.doesNotMatch(publish, /gh release (?:delete|edit|upload)|--clobber/);
+  assert.doesNotMatch(publish, /gh release (?:delete|upload)|--clobber/);
+  assert.deepEqual(publish.match(/gh release edit [^\n]+/g), [
+    'gh release edit "$GITHUB_REF_NAME" --draft=false --verify-tag',
+  ]);
+});
+
+test('a retry publishes a complete matching draft and retains incomplete or changed drafts', t => {
+  let bash = 'bash';
+  if (process.platform === 'win32') {
+    const gitPath = spawnSync('git', ['--exec-path'], { encoding: 'utf8' });
+    assert.equal(gitPath.status, 0, gitPath.stderr);
+    bash = path.resolve(gitPath.stdout.trim(), '../../../bin/bash.exe');
+    if (!existsSync(bash)) return t.skip('The Ubuntu release step requires Bash');
+  }
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'kodo-release-retry-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const state = path.join(scratch, 'state');
+  writeFileSync(path.join(scratch, 'archive.tgz'), 'verified');
+  writeFileSync(path.join(scratch, 'SHA256SUMS'), 'verified manifest');
+  const step = publish.split('      - name: Verify and publish release\n')[1].split('        run: |\n')[1];
+  const gh = `gh() {
+    case "$2" in
+      view)
+        case "$*" in
+          *'.assets | length'*) echo "$ASSET_COUNT" ;;
+          *'.isDraft or .isPrerelease'*) if grep -qx published state; then echo false; else echo true; fi ;;
+          *) cat state ;;
+        esac ;;
+      download) printf '%s' "$REMOTE_BYTES" > "$5/$TARBALL"; cp SHA256SUMS "$5/SHA256SUMS" ;;
+      edit) echo published > state ;;
+      *) return 1 ;;
+    esac
+  }`;
+  for (const [remoteBytes, assetCount, expected] of [
+    ['verified', '2', 'published'],
+    ['damaged', '2', 'draft'],
+    ['verified', '3', 'draft'],
+  ]) {
+    writeFileSync(state, 'draft\n');
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-ec', gh + '\n' + step.replace(/^ {10}/gm, '')], {
+      cwd: scratch,
+      env: {
+        ...process.env,
+        TARBALL: 'archive.tgz',
+        GITHUB_REF_NAME: 'v1.3.0',
+        RUNNER_TEMP: '.',
+        REMOTE_BYTES: remoteBytes,
+        ASSET_COUNT: assetCount,
+      },
+      encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status === 0, expected === 'published', result.stderr);
+    assert.equal(readFileSync(state, 'utf8').trim(), expected);
+  }
 });
 
 test('package smoke rejects changed archive bytes or a manifest for another filename', t => {
