@@ -383,9 +383,10 @@ test('Worktree registration serializes local callers and bounds a cancelled or e
   git(fx.project, 'worktree', 'add', '--detach', peer, fx.base);
   const entered = Promise.withResolvers(),
     release = Promise.withResolvers();
-  const owner = withWorktreeLock(peer, async () => {
+  const owner = withWorktreeLock(peer, async (...args) => {
     entered.resolve();
     await release.promise;
+    assert.deepEqual(args, []);
   });
   await entered.promise;
   let attempts = 0;

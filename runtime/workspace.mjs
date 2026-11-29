@@ -86,11 +86,21 @@ async function withLocalWorktreeTurn(key, action, remaining, timeoutError, signa
  * Serialize repository-wide worktree changes across checkouts and processes.
  * @template T
  * @param {string} project
- * @param {(common: string) => Promise<T>} action
+ * @param {() => Promise<T>} action
  * @param {AbortSignal} [signal]
  * @param {number} [waitMs] Maximum time to acquire the lock, independent of action duration.
  */
 export async function withWorktreeLock(project, action, signal = undefined, waitMs = 120000) {
+  return withCommonWorktreeLock(project, () => action(), signal, waitMs);
+}
+
+/** @template T
+ * @param {string} project
+ * @param {(common: string) => Promise<T>} action
+ * @param {AbortSignal} [signal]
+ * @param {number} [waitMs]
+ */
+async function withCommonWorktreeLock(project, action, signal = undefined, waitMs = 120000) {
   const started = performance.now();
   const remaining = () => waitMs - (performance.now() - started);
   try {
@@ -155,7 +165,7 @@ export async function withWorktreeLock(project, action, signal = undefined, wait
 /** @param {{signal?: AbortSignal, waitMs?: number, onCreated?: () => Promise<void>}} [options] */
 export async function makeWorktree(project, directory, branch, base, options = {}) {
   const { signal } = options;
-  return withWorktreeLock(
+  return withCommonWorktreeLock(
     project,
     async common => {
       await mkdir(path.dirname(directory), { recursive: true });

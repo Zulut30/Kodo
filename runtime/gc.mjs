@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { gitBoundary } from './command.mjs';
 import { gitWithoutFilters } from './ci-graph.mjs';
+import { withGcWorktreeGuard } from './gc-worktree-guard.mjs';
 import { normalizeConfig } from './config.mjs';
 import { ownsGcCheckout, registeredCheckout } from './gc-ownership.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -188,7 +189,7 @@ async function directorStore(store) {
   const { openProjectStore } = await import('./project-store.mjs');
   return openProjectStore({ store, skipMigration: true });
 }
-function newestMtimeMs(treePath, admin) {
+function newestMtimeMs(treePath, admin, adminMtimeMs = undefined) {
   let newest = null;
   for (const target of [
     treePath,
@@ -198,7 +199,8 @@ function newestMtimeMs(treePath, admin) {
     path.join(admin, 'gitdir'),
   ]) {
     const stat = lstatSync(target, { throwIfNoEntry: false });
-    if (stat && (newest === null || stat.mtimeMs > newest)) newest = stat.mtimeMs;
+    const mtime = target === admin && adminMtimeMs !== undefined ? adminMtimeMs : stat?.mtimeMs;
+    if (mtime !== undefined && (newest === null || mtime > newest)) newest = mtime;
   }
   return newest;
 }
@@ -219,11 +221,11 @@ function requiredBases(owner, context) {
     return { ref: 'refs/heads/' + name, tip: ref && !ref.symbolic ? ref.tip : null };
   });
 }
-function basesUnchanged(project, bases) {
+function refsUnchanged(project, refs) {
   const current = lines(
-    git(project, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', ...bases.map(base => base.ref)]),
+    git(project, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', ...refs.map(item => item.ref)]),
   );
-  return bases.every(base => current.includes([base.ref, base.tip, ''].join('\0')));
+  return refs.every(item => current.includes([item.ref, item.tip, ''].join('\0')));
 }
 function mergedReason(owner, context) {
   for (const base of requiredBases(owner, context)) {
@@ -233,7 +235,36 @@ function mergedReason(owner, context) {
   return null;
 }
 
-async function skipReason(tree, trees, context) {
+async function checkoutReason(tree, owner) {
+  const status = (
+    await gitWithoutFilters(tree.path, [
+      '--no-optional-locks',
+      'status',
+      '--porcelain=v2',
+      '--branch',
+      '--untracked-files=all',
+      '--ignored',
+      '--ignore-submodules=none',
+      '-z',
+    ])
+  )
+    .split('\0')
+    .filter(Boolean);
+  if (!status.includes('# branch.oid ' + owner.headSha) || !status.includes('# branch.head ' + tree.branch))
+    return 'head-changed';
+  if (status.some(record => !record.startsWith('# '))) return 'dirty';
+  // Git status can hide tracked changes under these index flags and omit empty junctions.
+  if (
+    git(tree.path, ['ls-files', '-v', '-z'])
+      .split('\0')
+      .some(line => /^[a-zS] /.test(line))
+  )
+    return 'unverified-index';
+  if (!(await regularTree(tree.path))) return 'unverified-tree';
+  return null;
+}
+
+async function skipReason(tree, trees, context, format, adminMtimeMs = undefined) {
   const roots = [context.project, context.cwd, trees[0].path, ...trees.filter(t => t !== tree).map(t => t.path)];
   if (roots.some(root => contains(tree.path, root)) || context.protectedBranches.has(tree.branch)) return 'protected';
   const activeReason = activeWorktreeReason(tree, context.active);
@@ -266,38 +297,17 @@ async function skipReason(tree, trees, context) {
       ].some(name => lstatSync(path.join(admin, name), { throwIfNoEntry: false }))
     )
       return 'in-progress';
-    const status = (
-      await gitWithoutFilters(tree.path, [
-        '--no-optional-locks',
-        'status',
-        '--porcelain=v2',
-        '--branch',
-        '--untracked-files=all',
-        '--ignored',
-        '--ignore-submodules=none',
-        '-z',
-      ])
-    )
-      .split('\0')
-      .filter(Boolean);
-    if (!status.includes('# branch.oid ' + owner.headSha) || !status.includes('# branch.head ' + tree.branch))
-      return 'head-changed';
-    if (status.some(record => !record.startsWith('# '))) return 'dirty';
-    // Git status can hide tracked changes under these index flags and omit empty junctions.
-    if (
-      git(tree.path, ['ls-files', '-v', '-z'])
-        .split('\0')
-        .some(line => /^[a-zS] /.test(line))
-    )
-      return 'unverified-index';
-    if (!(await regularTree(tree.path))) return 'unverified-tree';
+    const dirty = await checkoutReason(tree, owner);
+    if (dirty) return dirty;
     const merged = mergedReason(owner, context);
     if (merged) return merged;
     if (context.minAgeMs > 0) {
-      const newest = newestMtimeMs(tree.path, admin);
+      const newest = newestMtimeMs(tree.path, admin, adminMtimeMs);
       if (newest === null || context.now - newest < context.minAgeMs) return 'recent';
     }
-    return null;
+    // The same history check runs in the claimed checkout under the native locks.
+    if (!['files', 'reftable'].includes(format)) return 'unsupported-ref-format';
+    return adminMtimeMs === undefined ? privateHistory(context.project, tree.path, admin, format, owner.headSha) : null;
   } catch {
     return 'unavailable';
   }
@@ -324,7 +334,7 @@ async function withOwner(owner, context, action) {
           )
             return 'run-changed';
         }
-        if (projectBaseBranch(context.project) !== context.projectBase || !basesUnchanged(context.project, bases))
+        if (projectBaseBranch(context.project) !== context.projectBase || !refsUnchanged(context.project, bases))
           return 'base-changed';
         return null;
       });
@@ -347,26 +357,166 @@ async function record(context, report, row, branch, reason, remove) {
   else report.removable.push(row);
 }
 
+// In files repositories another local branch (and its reflog) can disappear during
+// GC. Prove both sides of every private HEAD entry against the locked run branch.
+function privateFileLog(admin) {
+  const dir = path.join(admin, 'logs');
+  const stat = lstatSync(dir, { throwIfNoEntry: false });
+  if (!stat) return [];
+  if (!stat.isDirectory() || readdirSync(dir).some(name => name !== 'HEAD')) return null;
+  const file = path.join(dir, 'HEAD');
+  const log = lstatSync(file, { throwIfNoEntry: false });
+  if (!log) return [];
+  if (!log.isFile() || log.size > 4 * 1024 * 1024) return null;
+  const tips = new Set();
+  for (const entry of lines(readFileSync(file, 'latin1'))) {
+    const [old, next] = entry.split(' ', 2);
+    if (!fullSha(old) || !fullSha(next)) return null;
+    for (const oid of [old, next]) if (!/^0+$/.test(oid)) tips.add(oid);
+  }
+  return [...tips];
+}
+
+function privateHistory(project, treePath, admin, format, headSha) {
+  const revisions = ['^' + headSha],
+    options = [];
+  if (format === 'files') {
+    const tips = privateFileLog(admin);
+    if (!tips) return 'unverified-history';
+    for (const oid of tips) revisions.push(oid);
+  } else {
+    // Reftable serializes ALL shared ref/reflog writers on the common stack.
+    // --reflog includes old and new endpoints. Only subtract the locked common
+    // store, even when the project is itself a linked checkout.
+    const common = path.dirname(path.dirname(admin));
+    const roots = lines(
+      git(project, [
+        '--git-dir',
+        common,
+        '--no-replace-objects',
+        'rev-list',
+        '--single-worktree',
+        '--reflog',
+        '--all',
+        '--no-walk=unsorted',
+        '--',
+      ]),
+    );
+    if (!roots.length || roots.some(oid => !fullSha(oid))) return 'unverified-history';
+    for (const oid of roots) revisions.push('^' + oid);
+    options.push('--single-worktree', '--reflog', '--all');
+  }
+  if (['FETCH_HEAD', 'config.worktree'].some(name => lstatSync(path.join(admin, name), { throwIfNoEntry: false })))
+    return 'private-history';
+  // Ordinary worktree add/reset also writes ORIG_HEAD. Other private root refs may
+  // contain operation state or non-commit objects. Leave those checkouts alone.
+  for (const line of lines(
+    git(treePath, ['for-each-ref', '--include-root-refs', '--format=%(refname)%00%(objectname)']),
+  )) {
+    const [name, oid] = line.split('\0');
+    if (/^refs\/(?:worktree|bisect|rewritten)\//.test(name)) return 'private-history';
+    if (name === 'HEAD' || name.startsWith('refs/')) continue;
+    if (name !== 'ORIG_HEAD' || !fullSha(oid)) return 'private-history';
+    revisions.push(oid);
+  }
+  if (
+    git(
+      treePath,
+      ['--no-replace-objects', 'rev-list', '--max-count=1', ...options, '--stdin'],
+      revisions.join('\n') + '\n',
+    ).trim()
+  )
+    return 'private-history';
+  return null;
+}
+
+function sameEntry(file, original) {
+  const live = lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  return live && live.dev === original.dev && live.ino === original.ino && live.birthtimeNs === original.birthtimeNs;
+}
+
+async function restoreClaim(treePath, stage, claimed, move) {
+  if (lstatSync(claimed, { throwIfNoEntry: false })) {
+    // Move to the *parent*: Git appends the basename, even if another checkout
+    // arrives at the original path between this check and starting the child.
+    if (lstatSync(treePath, { throwIfNoEntry: false })) throw new Error('GC retained the checkout at ' + claimed);
+    try {
+      await move(claimed, path.dirname(treePath));
+    } catch (cause) {
+      throw new Error('GC retained the checkout at ' + claimed, { cause });
+    }
+  }
+  rmdirSync(stage);
+}
+
+async function removeClaimedCheckout(tree, admin, identity, owner, context, format, confirm, remove) {
+  const stage = mkdtempSync(path.join(path.dirname(tree.path), '.kodo-gc-'));
+  const claimed = path.join(stage, path.basename(tree.path));
+  const move = (from, to) =>
+    gitWithoutFilters(context.project, ['-C', from, '-C', context.project, 'worktree', 'move', '--', from, to], 30000);
+  const originalCheckout = () =>
+    sameEntry(claimed, identity.tree) &&
+    sameEntry(admin, identity.admin) &&
+    registeredCheckout(claimed, context.adminRoot) === admin;
+  try {
+    // Git renames on the same volume and records the new path. A new arrival at the
+    // public path can no longer be consumed by the final worktree remove.
+    await move(tree.path, claimed);
+    if (!originalCheckout()) return 'registration-changed';
+    const keep = await checkoutReason({ ...tree, path: claimed }, owner);
+    if (keep) return keep;
+    const history = privateHistory(context.project, claimed, admin, format, owner.headSha);
+    if (history) return history;
+    const changed = await confirm();
+    if (changed) return changed;
+    if (!originalCheckout()) return 'registration-changed';
+    await remove(claimed);
+    return null;
+  } finally {
+    await restoreClaim(tree.path, stage, claimed, move);
+  }
+}
+
 async function worktrees(project, trees, context) {
   const report = section();
+  const probe = gitRun(project, ['rev-parse', '--show-ref-format']);
+  const format = probe.status === 0 ? probe.stdout.toString('utf8').trim() : null;
   for (const tree of trees) {
-    const reason = await skipReason(tree, trees, context);
+    const reason = await skipReason(tree, trees, context, format);
     await record(context, report, { path: tree.path }, tree.branch, reason, async confirm => {
       const current = worktreeList(project);
       const target = current.find(t => samePath(t.path, tree.path));
       if (!target || target.branch !== tree.branch || target.head !== tree.head) return 'registration-changed';
-      const keep = await skipReason(target, current, context);
-      if (keep) return keep;
-      const changed = confirm();
-      if (changed) return changed;
-      // Git must still be able to enter this checkout when it starts. Run the removal from the
-      // project so our own current directory does not prevent removal on Windows.
-      await gitWithoutFilters(
-        project,
-        ['-C', target.path, '-C', project, 'worktree', 'remove', '--', target.path],
-        30000,
-      );
-      return null;
+      const admin = registeredCheckout(target.path, context.adminRoot);
+      if (!admin) return 'registration-changed';
+      // Creating Git's private locks updates the admin directory mtime. Keep the
+      // pre-lock value for that directory only. HEAD, index and gitdir are reread.
+      const identity = { tree: lstatSync(target.path, { bigint: true }), admin: lstatSync(admin, { bigint: true }) };
+      const adminMtimeMs = Number(identity.admin.mtimeNs) / 1e6;
+      const owner = context.active.owners.get(target.branch);
+      const bases = requiredBases(owner, context);
+      const refs = [{ ref: 'refs/heads/' + target.branch, tip: owner.headSha }, ...bases];
+      const beforePrepare = confirm();
+      if (beforePrepare) return beforePrepare;
+      return withGcWorktreeGuard(project, admin, format, refs, async remove => {
+        const locked = worktreeList(project);
+        const live = locked.find(t => samePath(t.path, tree.path));
+        if (
+          !live ||
+          live.branch !== tree.branch ||
+          live.head !== tree.head ||
+          !sameEntry(live.path, identity.tree) ||
+          !sameEntry(admin, identity.admin) ||
+          registeredCheckout(live.path, context.adminRoot) !== admin
+        )
+          return 'registration-changed';
+        const keep = await skipReason(live, locked, context, format, adminMtimeMs);
+        if (keep) return keep;
+        if (!refsUnchanged(project, refs)) return 'ref-changed';
+        const changed = await confirm();
+        if (changed) return changed;
+        return removeClaimedCheckout(live, admin, identity, owner, context, format, confirm, remove);
+      });
     });
   }
   return report;

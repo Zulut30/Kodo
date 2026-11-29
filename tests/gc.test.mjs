@@ -571,7 +571,7 @@ test('GC retains a worktree moved at Git removal time and reports already comple
     moved = second.cwd + '-moved';
   const spawn = childProcess.spawn;
   t.mock.method(childProcess, 'spawn', (command, args, options) => {
-    if (command === 'git' && args.includes('worktree') && args.includes('remove') && args.at(-1) === second.cwd)
+    if (command === 'git' && args.includes('worktree') && args.includes('move') && args.at(-2) === second.cwd)
       renameSync(second.cwd, moved);
     return spawn(command, args, options);
   });
