@@ -1,9 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { gitBoundary } from './command.mjs';
 import { gitWithoutFilters } from './ci-graph.mjs';
 import { withGcWorktreeGuard } from './gc-worktree-guard.mjs';
+import {
+  beginWorktreeClaim,
+  claimPaths,
+  finishWorktreeClaim,
+  moveGcWorktree,
+  pendingWorktreeClaims,
+} from './gc-worktree-claim.mjs';
 import { normalizeConfig } from './config.mjs';
 import { ownsGcCheckout, registeredCheckout } from './gc-ownership.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -125,7 +132,14 @@ function addRunOwners(owners, run, head) {
 }
 
 function runInventory() {
-  return { unverified: false, activePaths: [], activeBranches: new Set(), baseBranches: new Set(), owners: new Map() };
+  return {
+    unverified: false,
+    activePaths: [],
+    activeBranches: new Set(),
+    baseBranches: new Set(),
+    owners: new Map(),
+    claims: [],
+  };
 }
 
 async function readRuns(home, project) {
@@ -134,9 +148,10 @@ async function readRuns(home, project) {
     const file = lstatSync(path.join(home, 'state.sqlite'), { throwIfNoEntry: false });
     if (!file) return state;
     if (!file.isFile()) throw new Error('Invalid state file');
-    const { readReportState } = await import('./report-state.mjs');
-    return await readReportState(home, async ({ db }) => {
+    const { readGcState } = await import('./report-state.mjs');
+    return await readGcState(home, async ({ db }) => {
       const inventory = runInventory();
+      inventory.claims = pendingWorktreeClaims(db, project);
       const leases = new Set(
         db
           .prepare('SELECT name FROM leases WHERE expires > ?')
@@ -435,25 +450,9 @@ function sameEntry(file, original) {
   return live && live.dev === original.dev && live.ino === original.ino && live.birthtimeNs === original.birthtimeNs;
 }
 
-async function restoreClaim(treePath, stage, claimed, move) {
-  if (lstatSync(claimed, { throwIfNoEntry: false })) {
-    // Move to the *parent*: Git appends the basename, even if another checkout
-    // arrives at the original path between this check and starting the child.
-    if (lstatSync(treePath, { throwIfNoEntry: false })) throw new Error('GC retained the checkout at ' + claimed);
-    try {
-      await move(claimed, path.dirname(treePath));
-    } catch (cause) {
-      throw new Error('GC retained the checkout at ' + claimed, { cause });
-    }
-  }
-  rmdirSync(stage);
-}
-
 async function removeClaimedCheckout(tree, admin, identity, owner, context, format, confirm, remove) {
-  const stage = mkdtempSync(path.join(path.dirname(tree.path), '.kodo-gc-'));
-  const claimed = path.join(stage, path.basename(tree.path));
-  const move = (from, to) =>
-    gitWithoutFilters(context.project, ['-C', from, '-C', context.project, 'worktree', 'move', '--', from, to], 30000);
+  const row = beginWorktreeClaim(context.store.db, context.project, tree.path, admin, identity);
+  const { parked: claimed } = claimPaths(row);
   const originalCheckout = () =>
     sameEntry(claimed, identity.tree) &&
     sameEntry(admin, identity.admin) &&
@@ -461,7 +460,7 @@ async function removeClaimedCheckout(tree, admin, identity, owner, context, form
   try {
     // Git renames on the same volume and records the new path. A new arrival at the
     // public path can no longer be consumed by the final worktree remove.
-    await move(tree.path, claimed);
+    await moveGcWorktree(context.project, tree.path, claimed);
     if (!originalCheckout()) return 'registration-changed';
     const keep = await checkoutReason({ ...tree, path: claimed }, owner);
     if (keep) return keep;
@@ -473,15 +472,43 @@ async function removeClaimedCheckout(tree, admin, identity, owner, context, form
     await remove(claimed);
     return null;
   } finally {
-    await restoreClaim(tree.path, stage, claimed, move);
+    await finishWorktreeClaim(context, row, worktreeList);
   }
 }
 
-async function worktrees(project, trees, context) {
-  const report = section();
+async function recoverWorktrees(context, report) {
+  const reserved = new Set();
+  const recover = async rows => {
+    for (const row of rows) {
+      let parked;
+      try {
+        parked = claimPaths(row).parked;
+        if (context.apply) {
+          if (await finishWorktreeClaim(context, row, worktreeList)) (report.restored ??= []).push({ path: row.path });
+          continue;
+        }
+        report.skipped.push({ path: row.path, recoveryPath: parked, reason: 'interrupted-cleanup' });
+      } catch (error) {
+        report.failed.push({ path: row.path, recoveryPath: parked, error: error.message });
+      }
+      reserved.add(fold(row.path));
+      if (parked) reserved.add(fold(parked));
+    }
+  };
+  if (!context.apply) await recover(context.active.claims);
+  else
+    await withWorktreeLock(context.project, async () => {
+      context.store ??= new Store(context.home);
+      await recover(pendingWorktreeClaims(context.store.db, context.project));
+    });
+  return reserved;
+}
+
+async function worktrees(project, trees, context, reserved, report) {
   const probe = gitRun(project, ['rev-parse', '--show-ref-format']);
   const format = probe.status === 0 ? probe.stdout.toString('utf8').trim() : null;
   for (const tree of trees) {
+    if (reserved?.has(fold(tree.path))) continue;
     const reason = await skipReason(tree, trees, context, format);
     await record(context, report, { path: tree.path }, tree.branch, reason, async confirm => {
       const current = worktreeList(project);
@@ -519,7 +546,6 @@ async function worktrees(project, trees, context) {
       });
     });
   }
-  return report;
 }
 
 // A rebase or bisect can still be using a branch after detaching HEAD.
@@ -586,7 +612,7 @@ function inspectBranches(refs, kept, planned, context) {
 }
 export async function collectGarbage(options) {
   const project = realpathSync.native(git(options.project, ['rev-parse', '--show-toplevel']).replace(/\r?\n$/, ''));
-  const trees = worktreeList(project);
+  let trees = worktreeList(project);
   const refsByName = new Map();
   for (const line of lines(
     git(project, ['for-each-ref', '--format=%(refname:lstrip=2)%00%(objectname)%00%(symref)', 'refs/heads/']),
@@ -630,9 +656,17 @@ export async function collectGarbage(options) {
     count: options.refs ? lines(git(project, ['for-each-ref', '--format=x', 'refs/kodo/'])).length : 0,
     inspected: Boolean(options.refs),
   };
-  let treeReport, branchReport;
+  const treeReport = section();
+  let branchReport;
   try {
-    treeReport = options.worktrees ? await worktrees(project, trees, context) : section();
+    if (options.worktrees) {
+      let reserved;
+      if (active.claims.length) {
+        reserved = await recoverWorktrees(context, treeReport);
+        if (options.apply) trees = worktreeList(project);
+      }
+      await worktrees(project, trees, context, reserved, treeReport);
+    }
     const planned = new Set((options.apply ? treeReport.removed : treeReport.removable).map(row => fold(row.path)));
     const kept = trees.filter(tree => !planned.has(fold(tree.path)));
     branchReport = options.branches ? inspectBranches(refsByName, kept, planned, context) : section();

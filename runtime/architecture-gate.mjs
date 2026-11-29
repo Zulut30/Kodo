@@ -55,6 +55,8 @@ async function pins() {
     'gc-cli.mjs',
     'gc-ownership.mjs',
     'gc-worktree-guard.mjs',
+    'gc-worktree-claim.mjs',
+    'store.mjs',
     'project-worktree-gc.mjs',
     'workspace.mjs',
     'installer.mjs',

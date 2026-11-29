@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   unlinkSync,
   utimesSync,
@@ -114,7 +115,7 @@ async function fixture(t, format) {
     common = must(repo, 'rev-parse', '--absolute-git-dir');
   const gc = options =>
     collectGarbage({ project: repo, stateHome: home, worktrees: true, apply: true, minAgeMinutes: 0, ...options });
-  return { temp, home, cwd, repo, admin, common, gc, tip, branch };
+  return { temp, home, cwd, repo, admin, common, gc, tip, branch, format };
 }
 // Only select the instant at which the other process runs. Both Git processes use the real repository.
 function inject(t, method, select, run, executable = 'git') {
@@ -308,74 +309,147 @@ for (const format of ['files', 'reftable']) {
   });
 }
 
-test(
-  'An interrupted public GC releases its Git reservations without moving the checkout',
-  { timeout: 30000 },
-  async t => {
-    const f = await fixture(t, 'files');
+async function interruptCleanup(t, f, afterMove = false) {
+  const preload = path.join(f.temp, 'pause-gc.mjs');
+  writeFileSync(
+    preload,
+    [
+      "import cp from 'node:child_process';",
+      "import { syncBuiltinESMExports } from 'node:module';",
+      'const spawn = cp.spawn;',
+      'cp.spawn = (command, args, options) => {',
+      afterMove
+        ? "  if (command === 'git' && args.includes('status') && options.cwd.includes('.kodo-gc-')) {"
+        : "  if (command === 'git' && args.includes('worktree') && args.includes('move')) {",
+      '    process.send(options.cwd);',
+      '    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);',
+      '  }',
+      '  return spawn(command, args, options);',
+      '};',
+      'syncBuiltinESMExports();',
+    ].join('\n'),
+  );
+  const cli = fileURLToPath(new URL('../cli/index.mjs', import.meta.url));
+  const child = childProcess.spawn(
+    process.execPath,
+    [
+      '--import',
+      pathToFileURL(preload).href,
+      cli,
+      'gc',
+      '--worktrees',
+      '--apply',
+      '--min-age-minutes',
+      '0',
+      '--project',
+      f.repo,
+      '--json',
+    ],
+    {
+      cwd: f.repo,
+      env: { ...process.env, KODO_HOME: f.home },
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    },
+  );
+  const ended = once(child, 'close');
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  });
+  let location;
+  try {
+    [location] = await Promise.race([once(child, 'message'), ended]);
+    assert.equal(typeof location, 'string', 'the CLI reached the selected Git operation');
+    assert.ok(existsSync(path.join(f.admin, 'index.lock')));
+    const headLock = f.format === 'files' ? 'HEAD.lock' : 'reftable/tables.list.lock';
+    assert.ok(existsSync(path.join(f.admin, headLock)), headLock);
+  } finally {
+    child.kill('SIGKILL');
+    await ended;
+  }
+  const deadline = Date.now() + 6000;
+  while (existsSync(path.join(f.admin, 'index.lock')) && Date.now() < deadline) await delay(20);
+  assert.ok(!existsSync(path.join(f.admin, 'index.lock')));
+  return location;
+}
+
+function expireDeadLease(f) {
+  const store = new Store(f.home);
+  try {
+    store.db.prepare("UPDATE leases SET expires = 0 WHERE owner='gc'").run();
+  } finally {
+    store.close();
+  }
+}
+
+test('An interrupted public GC releases its Git reservations before the move', { timeout: 30000 }, async t => {
+  const f = await fixture(t, 'files');
+  if (!f) return;
+  const before = refBytes(f.common, f.admin);
+  await interruptCleanup(t, f);
+  assert.deepEqual(refBytes(f.common, f.admin), before);
+  assert.equal(must(f.cwd, 'rev-parse', 'HEAD'), f.tip);
+  must(f.cwd, 'switch', '--detach');
+  must(f.cwd, 'switch', f.branch);
+});
+
+for (const format of ['files', 'reftable']) {
+  test(
+    'GC recovers the registered checkout after termination following a native move (' + format + ')',
+    { timeout: 45000 },
+    async t => {
+      const f = await fixture(t, format);
+      if (!f) return;
+      const before = refBytes(f.common, f.admin);
+      const parked = await interruptCleanup(t, f, true);
+      assert.equal(path.basename(parked), path.basename(f.cwd));
+      assert.equal(must(parked, 'rev-parse', 'HEAD'), f.tip);
+      assert.equal(existsSync(f.cwd), false);
+      writeFileSync(path.join(parked, 'personal.txt'), 'keep my work');
+
+      const preview = await f.gc({ apply: false });
+      assert.equal(existsSync(f.cwd), false, 'a dry run leaves the registration untouched');
+      assert.ok(
+        preview.worktrees.skipped.some(row => row.path === f.cwd && row.recoveryPath === parked),
+        JSON.stringify({ expected: [f.cwd, parked], actual: preview.worktrees }),
+      );
+      mkdirSync(f.cwd);
+      writeFileSync(path.join(f.cwd, 'new.txt'), 'new occupant');
+      const blocked = await f.gc();
+      assert.ok(blocked.worktrees.failed.some(row => row.recoveryPath === parked));
+      assert.deepEqual(blocked.worktrees.removed, []);
+      assert.equal(readFileSync(path.join(f.cwd, 'new.txt'), 'utf8'), 'new occupant');
+      renameSync(f.cwd, f.cwd + '-user');
+
+      const retry = await f.gc();
+      assert.deepEqual(retry.worktrees.restored, [{ path: f.cwd }]);
+      assert.deepEqual(retry.worktrees.failed, []);
+      assert.deepEqual(retry.worktrees.removed, []);
+      assert.equal(readFileSync(path.join(f.cwd, 'personal.txt'), 'utf8'), 'keep my work');
+      assert.equal(existsSync(path.dirname(parked)), false);
+      assert.equal(must(f.cwd, 'rev-parse', 'HEAD'), f.tip);
+      assert.deepEqual(refBytes(f.common, f.admin), before);
+      expireDeadLease(f);
+      unlinkSync(path.join(f.cwd, 'personal.txt'));
+      assert.deepEqual((await f.gc()).worktrees.removed, [{ path: f.cwd }]);
+      assert.equal(must(f.repo, 'rev-parse', f.branch), f.tip);
+    },
+  );
+  test('One retry restores and removes a clean checkout after its lease expires (' + format + ')', async t => {
+    const f = await fixture(t, format);
     if (!f) return;
-    const before = refBytes(f.common, f.admin);
-    const preload = path.join(f.temp, 'pause-before-claim.mjs');
-    writeFileSync(
-      preload,
-      [
-        "import cp from 'node:child_process';",
-        "import { syncBuiltinESMExports } from 'node:module';",
-        'const spawn = cp.spawn;',
-        'cp.spawn = (command, args, options) => {',
-        "  if (command === 'git' && args.includes('worktree') && args.includes('move')) {",
-        "    process.send('prepared');",
-        '    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);',
-        '  }',
-        '  return spawn(command, args, options);',
-        '};',
-        'syncBuiltinESMExports();',
-      ].join('\n'),
-    );
-    const cli = fileURLToPath(new URL('../cli/index.mjs', import.meta.url));
-    const child = childProcess.spawn(
-      process.execPath,
-      [
-        '--import',
-        pathToFileURL(preload).href,
-        cli,
-        'gc',
-        '--worktrees',
-        '--apply',
-        '--min-age-minutes',
-        '0',
-        '--project',
-        f.repo,
-        '--json',
-      ],
-      {
-        cwd: f.repo,
-        env: { ...process.env, KODO_HOME: f.home },
-        windowsHide: true,
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-      },
-    );
-    const ended = once(child, 'close');
-    t.after(() => {
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-    });
-    try {
-      assert.deepEqual(await Promise.race([once(child, 'message'), ended]), ['prepared', undefined]);
-      assert.ok(existsSync(path.join(f.admin, 'index.lock')));
-      assert.ok(existsSync(path.join(f.admin, 'HEAD.lock')));
-    } finally {
-      child.kill('SIGKILL');
-      await ended;
-    }
-    const deadline = Date.now() + 6000;
-    while (existsSync(path.join(f.admin, 'index.lock')) && Date.now() < deadline) await delay(20);
-    assert.ok(!existsSync(path.join(f.admin, 'index.lock')));
-    assert.deepEqual(refBytes(f.common, f.admin), before);
-    assert.equal(must(f.cwd, 'rev-parse', 'HEAD'), f.tip);
-    must(f.cwd, 'switch', '--detach');
-    must(f.cwd, 'switch', f.branch);
-  },
-);
+    const parked = await interruptCleanup(t, f, true);
+    expireDeadLease(f);
+    const retry = await f.gc();
+    assert.deepEqual(retry.worktrees.failed, []);
+    assert.deepEqual(retry.worktrees.restored, [{ path: f.cwd }]);
+    assert.deepEqual(retry.worktrees.removed, [{ path: f.cwd }]);
+    assert.equal(existsSync(path.dirname(parked)), false);
+    assert.equal(existsSync(f.admin), false);
+    assert.equal(must(f.repo, 'rev-parse', f.branch), f.tip);
+    assert.deepEqual((await f.gc()).worktrees.removed, []);
+  });
+}
 
 test('GC retains the checkout when Git cannot identify its ref storage', async t => {
   const f = await fixture(t, 'files');

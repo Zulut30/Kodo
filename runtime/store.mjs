@@ -422,6 +422,7 @@ export class Store {
     this.db = new DatabaseSync(path.join(home, 'state.sqlite'));
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, body TEXT NOT NULL, updated INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS gc_worktree_claims(project TEXT NOT NULL, path TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(project,path));
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,run_id TEXT NOT NULL,type TEXT NOT NULL,data TEXT NOT NULL,time INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS leases(token TEXT PRIMARY KEY,name TEXT NOT NULL,owner TEXT NOT NULL,expires INTEGER NOT NULL,pid INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS lease_names ON leases(name);

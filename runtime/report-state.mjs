@@ -18,7 +18,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { copyFileSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readFile, rmdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -270,6 +270,28 @@ export async function readReportState(
     }
   }
   return fail('report_unavailable');
+}
+
+/** Recover a killed GC's committed WAL in a disjoint private directory, even for a temporary KODO_HOME.
+ * @template T
+ * @param {string} home
+ * @param {(state: { db: DatabaseSync, tables: Set<string> }) => Promise<T> | T} read
+ * @returns {Promise<T>}
+ */
+export async function readGcState(home, read) {
+  if (!statSync(path.join(home, 'state.sqlite-wal'), { throwIfNoEntry: false })?.size)
+    return readReportState(home, read);
+  const root = canonical(os.tmpdir());
+  const protectedHomes = [canonical(home), canonical(credentialRoot())];
+  if (!protectedHomes.some(dir => contains(root, dir)) || protectedHomes.some(dir => contains(dir, root)))
+    return readReportState(home, read);
+  if (!trustedRoot(root)) fail('report_unavailable');
+  const sibling = await createPrivateDirectory(root);
+  try {
+    return await readReportState(home, read, { temporaryRoot: sibling });
+  } finally {
+    await rmdir(sibling);
+  }
 }
 
 async function boundedFile(file) {

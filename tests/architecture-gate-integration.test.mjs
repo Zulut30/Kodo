@@ -499,6 +499,8 @@ test('Installed-layout gate works without package lock and rejects changed actua
     path.join(installed, 'runtime/project-integration-lease.mjs'),
     path.join(installed, 'runtime/gc-ownership.mjs'),
     path.join(installed, 'runtime/gc-worktree-guard.mjs'),
+    path.join(installed, 'runtime/gc-worktree-claim.mjs'),
+    path.join(installed, 'runtime/store.mjs'),
     path.join(installed, 'runtime/project-worktree-gc.mjs'),
     path.join(installed, 'runtime/workspace.mjs'),
     path.join(installed, 'node_modules/acorn/dist/acorn.mjs'),
