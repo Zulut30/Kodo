@@ -1,7 +1,9 @@
 import { open } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import metadata from '../package.json' with { type: 'json' };
+import { readFileSync } from 'node:fs';
 import { planFastChecks } from './task-fast-checks.mjs';
+
+const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 export async function receiptBinding(run, headSha) {
   const plan = await planFastChecks({ run, headSha });

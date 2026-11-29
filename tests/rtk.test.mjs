@@ -122,13 +122,14 @@ async function offlineInstaller(fx, { corrupt = false, omitLicense = false, wron
     ...toolCatalog.find(t => t.id === 'rtk'),
     assets: Object.fromEntries(Object.entries(assets).map(([id, { bytes, ...asset }]) => [id, asset])),
   };
-  const catalogFile = path.join(fx.root, 'fixture-catalog.json');
-  await writeFile(catalogFile, JSON.stringify([pin]));
+  await writeFile(path.join(fx.root, 'tool-catalog.json'), JSON.stringify([pin]));
+  const catalogFile = path.join(fx.root, 'tool-catalog.mjs');
+  await writeFile(catalogFile, await readFile(new URL('../runtime/tool-catalog.mjs', import.meta.url)));
   const source = await readFile(new URL('../runtime/tools.mjs', import.meta.url), 'utf8');
   const isolated = source.replace(
     /from '(\.\/[^']+)'/g,
     (_match, relative) =>
-      `from '${relative === './tool-catalog.json' ? pathToFileURL(catalogFile).href : new URL(relative, new URL('../runtime/tools.mjs', import.meta.url)).href}'`,
+      `from '${relative === './tool-catalog.mjs' ? pathToFileURL(catalogFile).href : new URL(relative, new URL('../runtime/tools.mjs', import.meta.url)).href}'`,
   );
   const moduleFile = path.join(fx.root, 'installer.mjs');
   await writeFile(moduleFile, isolated);

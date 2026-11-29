@@ -1,8 +1,8 @@
 import { readFile, writeFile, mkdir, rename, unlink, lstat } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { destination } from '../cli/installer.mjs';
-import { safeRelative } from '../cli/catalog.mjs';
+import { destination } from './installer.mjs';
+import { safeRelative } from './catalog.mjs';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const replace = text =>
   text

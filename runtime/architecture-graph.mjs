@@ -423,14 +423,14 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
     if (matches.length) {
       const pkg = matches[0],
         suffix = specifier.slice(name.length),
-        exports = pkg.data.exports;
+        packageExports = pkg.data.exports;
       let target;
-      if (exports !== undefined)
+      if (packageExports !== undefined)
         target =
-          typeof exports === 'string' && !suffix
-            ? exports
-            : exports && typeof exports === 'object' && !Array.isArray(exports)
-              ? exports[suffix ? `.${suffix}` : '.']
+          typeof packageExports === 'string' && !suffix
+            ? packageExports
+            : packageExports && typeof packageExports === 'object' && !Array.isArray(packageExports)
+              ? packageExports[suffix ? `.${suffix}` : '.']
               : undefined;
       else target = suffix ? '.' + suffix : pkg.data.main || './index.js';
       if (

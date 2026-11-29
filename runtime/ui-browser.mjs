@@ -428,7 +428,7 @@ export async function runInstalledCase({ case: c, config, tool, evidenceDir, sec
       browsers.push(await launchOwnedBrowser({ config, signal }));
     if (c.tool === 'chrome-devtools-mcp')
       return await runChromeCase({ case: c, config, tool, evidenceDir, signal, browser: browsers[0] });
-    const bridge = fileURLToPath(new URL('./ui-bridge.py', import.meta.url));
+    const bridge = fileURLToPath(new URL('../scripts/ui-bridge.py', import.meta.url));
     const request = {
       schemaVersion: 1,
       case: c,

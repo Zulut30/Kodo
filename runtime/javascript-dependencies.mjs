@@ -4,7 +4,7 @@ import { parse } from 'acorn';
 // oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export function inspectJavaScriptModule({ file, source }) {
   const dependencies = [],
-    exports = new Set(),
+    exportNames = new Set(),
     unsupported = [];
   const unknown = (scope, reason, offset) => unsupported.push({ scope, reason, offset });
   let ast;
@@ -52,17 +52,17 @@ export function inspectJavaScriptModule({ file, source }) {
           (parent?.type === 'MemberExpression' && parent.object === node && parent.property?.name === 'resolve'));
       if (!directRequire) unknown('dependency', 'aliased-loader', node.start);
     }
-    if (node.type === 'ExportDefaultDeclaration') exports.add('default');
+    if (node.type === 'ExportDefaultDeclaration') exportNames.add('default');
     if (node.type === 'ExportAllDeclaration') {
-      if (node.exported) exports.add(node.exported.name ?? node.exported.value);
+      if (node.exported) exportNames.add(node.exported.name ?? node.exported.value);
       else unknown('exports', 'export-star', node.start);
     }
     if (node.type === 'ExportNamedDeclaration') {
-      for (const specifier of node.specifiers) exports.add(specifier.exported.name ?? specifier.exported.value);
+      for (const specifier of node.specifiers) exportNames.add(specifier.exported.name ?? specifier.exported.value);
       const declaration = node.declaration;
-      if (declaration?.id?.name) exports.add(declaration.id.name);
+      if (declaration?.id?.name) exportNames.add(declaration.id.name);
       for (const item of declaration?.declarations || []) {
-        if (item.id.type === 'Identifier') exports.add(item.id.name);
+        if (item.id.type === 'Identifier') exportNames.add(item.id.name);
         else unknown('exports', 'export-pattern', item.start);
       }
     }
@@ -84,6 +84,6 @@ export function inspectJavaScriptModule({ file, source }) {
   }
   dependencies.sort((a, b) => a.offset - b.offset || compare(a.kind, b.kind) || compare(a.specifier, b.specifier));
   unsupported.sort((a, b) => a.offset - b.offset || compare(a.scope, b.scope) || compare(a.reason, b.reason));
-  return { schemaVersion: 1, dependencies, exports: [...exports].sort(), unsupported };
+  return { schemaVersion: 1, dependencies, exports: [...exportNames].sort(), unsupported };
 }
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

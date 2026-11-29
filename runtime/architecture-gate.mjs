@@ -50,6 +50,8 @@ async function pins() {
   const files = [
     'architecture-gate.mjs',
     'architecture-cli.mjs',
+    'catalog.mjs',
+    'installer.mjs',
     'architecture-graph.mjs',
     'architecture-policy.mjs',
     'architecture-debt.mjs',
@@ -140,6 +142,7 @@ async function pins() {
     'quality-config.mjs',
     'quality-runner-tools.mjs',
     'project-cli-blueprint.mjs',
+    'tool-catalog.mjs',
     'telemetry.mjs',
     'report-cli.mjs',
     'report-state.mjs',
