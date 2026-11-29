@@ -13,6 +13,9 @@ concurrency:
 jobs:
   verify-tag:
     runs-on: ubuntu-latest
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      tarball: ${{ steps.pack.outputs.tarball }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -36,6 +39,21 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:fast
+      - name: Pack and checksum release assets
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/release-assets"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release-assets"
+          cd "$RUNNER_TEMP/release-assets"
+          tarball="zulut30-kodo-${GITHUB_REF_NAME#v}.tgz"
+          sha256sum "$tarball" > SHA256SUMS
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: release-assets-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-assets
+          if-no-files-found: error
 
   smoke:
     needs: verify-tag
@@ -51,7 +69,15 @@ jobs:
         with:
           node-version: '24.19.0'
       - run: npm ci --ignore-scripts
-      - run: node scripts/package-smoke.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify-tag.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release-assets
+      - name: Install and check the release tarball
+        shell: bash
+        env:
+          ARCHIVE: ${{ runner.temp }}/release-assets/${{ needs.verify-tag.outputs.tarball }}
+        run: node scripts/package-smoke.mjs --archive "$ARCHIVE"
 
   publish:
     needs: [verify-tag, smoke]
@@ -60,34 +86,32 @@ jobs:
       contents: write
       id-token: write
       attestations: write
+    env:
+      TARBALL: ${{ needs.verify-tag.outputs.tarball }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '24.19.0'
-      - name: Pack and checksum
-        run: |
-          npm pack --ignore-scripts
-          tarball="zulut30-kodo-${GITHUB_REF_NAME#v}.tgz"
-          sha256sum "$tarball" > SHA256SUMS
-          echo "TARBALL=$tarball" >> "$GITHUB_ENV"
-      - uses: actions/attest-build-provenance@43d14bc2b83dec42d39ecae14e916627a18bb661 # v3
+          artifact-ids: ${{ needs.verify-tag.outputs.artifact-id }}
+          path: ${{ runner.temp }}/release-assets
+      - name: Verify downloaded checksum
+        working-directory: ${{ runner.temp }}/release-assets
+        run: sha256sum --check --strict SHA256SUMS
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
         with:
           subject-path: |
-            ${{ env.TARBALL }}
-            SHA256SUMS
+            ${{ runner.temp }}/release-assets/${{ env.TARBALL }}
+            ${{ runner.temp }}/release-assets/SHA256SUMS
       - name: Verify and publish release
+        working-directory: ${{ runner.temp }}/release-assets
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum --check --strict SHA256SUMS
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            existing="$(mktemp -d)"
+            existing="$(mktemp -d "$RUNNER_TEMP/existing-release.XXXXXXXX")"
             gh release download "$GITHUB_REF_NAME" --dir "$existing" --pattern "$TARBALL" --pattern SHA256SUMS
             cmp "$existing/SHA256SUMS" SHA256SUMS
-            (cd "$existing" && sha256sum --check --strict SHA256SUMS)
+            cmp "$existing/$TARBALL" "$TARBALL"
           else
             gh release create "$GITHUB_REF_NAME" "$TARBALL" SHA256SUMS --verify-tag --generate-notes
           fi

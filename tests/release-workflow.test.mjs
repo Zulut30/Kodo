@@ -1,15 +1,31 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
+
 const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-test('release jobs gate tarball provenance and publication on verified versions and both native smoke runs', () => {
-  const [verify, rest] = workflow.split('\n  smoke:\n');
-  const [smoke, publish] = rest.split('\n  publish:\n');
+const [verify, smoke, publish] = workflow.split(/\n  (?:smoke|publish):\n/);
+
+function assertInOrder(section, tokens) {
+  let previous = -1;
+  for (const token of tokens) {
+    const at = section.indexOf(token, previous + 1);
+    assert.notEqual(at, -1, token);
+    previous = at;
+  }
+}
+
+test('release jobs gate publication on a verified tag, fast checks and both native smoke runs', () => {
   assert.match(verify, /on:\n  push:\n    tags: \['v\*'\]/);
   assert.match(verify, /permissions:\n  contents: read\n/);
   assert.equal(workflow.match(/\bwrite\b/g).length, 3);
   assert.match(publish, /permissions:\n      contents: write\n      id-token: write\n      attestations: write/);
+  for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) assert.match(action, /^actions\/[\w-]+@[a-f\d]{40}$/);
   assert.ok(verify.includes('fetch-depth: 0'));
   assert.ok(verify.includes('git merge-base --is-ancestor HEAD refs/remotes/origin/main'));
   for (const cmd of [
@@ -25,24 +41,81 @@ test('release jobs gate tarball provenance and publication on verified versions 
   assert.match(smoke, /os: \[ubuntu-latest, windows-latest\]/);
   assert.match(smoke, /runs-on: \$\{\{ matrix.os \}\}/);
   assert.match(smoke, /node-version: '24\./);
-  assert.match(smoke, /run: node scripts\/package-smoke.mjs/);
   assert.match(publish, /needs: \[verify-tag, smoke\]/);
-  let previous = -1;
-  for (const token of [
-    'npm pack --ignore-scripts',
-    'zulut30-kodo-${GITHUB_REF_NAME#v}.tgz',
+});
+
+test('both smoke runners and publication consume the same immutable release artifact', () => {
+  assert.equal(workflow.match(/\bnpm pack\b/g)?.length, 1);
+  assertInOrder(verify, [
+    'npm run test:fast',
+    'npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release-assets"',
+    'cd "$RUNNER_TEMP/release-assets"',
+    'tarball="zulut30-kodo-${GITHUB_REF_NAME#v}.tgz"',
     'sha256sum "$tarball" > SHA256SUMS',
-    'actions/attest-build-provenance@',
-    '${{ env.TARBALL }}\n            SHA256SUMS',
+    'actions/upload-artifact@',
+    'id: upload',
+    'name: release-assets-${{ github.run_attempt }}',
+    'path: ${{ runner.temp }}/release-assets',
+    'if-no-files-found: error',
+  ]);
+  assert.ok(verify.includes('artifact-id: ${{ steps.upload.outputs.artifact-id }}'));
+  assert.ok(verify.includes('tarball: ${{ steps.pack.outputs.tarball }}'));
+  assert.ok(verify.includes('echo "tarball=$tarball" >> "$GITHUB_OUTPUT"'));
+  for (const job of [smoke, publish]) {
+    assertInOrder(job, [
+      'actions/download-artifact@',
+      'artifact-ids: ${{ needs.verify-tag.outputs.artifact-id }}',
+      'path: ${{ runner.temp }}/release-assets',
+    ]);
+  }
+  assertInOrder(smoke, [
+    'actions/download-artifact@',
+    'ARCHIVE: ${{ runner.temp }}/release-assets/${{ needs.verify-tag.outputs.tarball }}',
+    'node scripts/package-smoke.mjs --archive "$ARCHIVE"',
+  ]);
+  assertInOrder(publish, [
+    'TARBALL: ${{ needs.verify-tag.outputs.tarball }}',
+    'actions/download-artifact@',
+    'working-directory: ${{ runner.temp }}/release-assets',
     'sha256sum --check --strict SHA256SUMS',
-    'gh release view',
-    'gh release create',
+    'actions/attest-build-provenance@',
+    '${{ runner.temp }}/release-assets/${{ env.TARBALL }}\n            ${{ runner.temp }}/release-assets/SHA256SUMS',
+    'working-directory: ${{ runner.temp }}/release-assets',
+    'GH_REPO: ${{ github.repository }}',
+    'if gh release view "$GITHUB_REF_NAME"',
+    'gh release download "$GITHUB_REF_NAME" --dir "$existing" --pattern "$TARBALL" --pattern SHA256SUMS',
+    'cmp "$existing/SHA256SUMS" SHA256SUMS',
+    'cmp "$existing/$TARBALL" "$TARBALL"',
+    'else',
+    'gh release create "$GITHUB_REF_NAME" "$TARBALL" SHA256SUMS --verify-tag --generate-notes',
+  ]);
+  assert.doesNotMatch(publish, /gh release (?:delete|edit|upload)|--clobber/);
+});
+
+test('package smoke rejects changed archive bytes or a manifest for another filename', t => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'kodo-release-test-'));
+  const archive = path.join(scratch, 'fixture.tgz');
+  const sums = path.join(scratch, 'SHA256SUMS');
+  t.after(() => {
+    rmSync(archive, { force: true });
+    rmSync(sums, { force: true });
+    rmdirSync(scratch);
+  });
+  const script = fileURLToPath(new URL('../scripts/package-smoke.mjs', import.meta.url));
+  const sha256 = createHash('sha256').update('original bytes').digest('hex');
+  for (const [bytes, filename] of [
+    ['modified bytes', 'fixture.tgz'],
+    ['original bytes', 'another.tgz'],
   ]) {
-    const at = publish.indexOf(token);
-    assert.ok(at > previous, token);
-    previous = at;
+    writeFileSync(archive, bytes);
+    writeFileSync(sums, `${sha256}  ${filename}\n`);
+    const result = spawnSync(process.execPath, [script, '--archive', archive], { encoding: 'utf8', windowsHide: true });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /supplied archive does not match SHA256SUMS/);
   }
 });
+
 test('executes tag guard for valid, mismatched and malformed versions', () => {
   const guard = workflow.split("<<'NODE'\n")[1].split('\n          NODE')[0];
   const check = (tag, pkg, registry) =>

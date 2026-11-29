@@ -4,13 +4,31 @@ import { access, copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeF
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { execute } from '../runtime/command.mjs';
 import { workerEnvironment } from '../runtime/security.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const temporaryPrefix = 'kodo-package-smoke-';
 
+async function packArchive(scratch, npmOptions, env) {
+  const packed = await execute(
+    'npm',
+    ['pack', '--ignore-scripts', '--json', '--pack-destination', scratch, ...npmOptions],
+    {
+      cwd: root,
+      env,
+    },
+  );
+  const packages = JSON.parse(packed.stdout);
+  assert.equal(packages.length, 1, 'pack must produce exactly one Kodo archive');
+  const archiveName = packages[0].filename;
+  assert.equal(path.basename(archiveName), archiveName, 'pack archive must stay in the temporary directory');
+  return path.join(scratch, archiveName);
+}
+
 async function smoke() {
+  const { values } = parseArgs({ options: { archive: { type: 'string' } } });
   const temporaryRoot = await realpath(os.tmpdir());
   const scratch = await mkdtemp(path.join(temporaryRoot, temporaryPrefix));
   try {
@@ -21,19 +39,18 @@ async function smoke() {
     const env = workerEnvironment();
     const npmOptions = ['--userconfig', userConfig, '--cache', path.join(scratch, 'npm-cache')];
     const expected = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-    const packed = await execute(
-      'npm',
-      ['pack', '--ignore-scripts', '--json', '--pack-destination', scratch, ...npmOptions],
-      { cwd: root, env },
-    );
-    const packages = JSON.parse(packed.stdout);
-    assert.equal(packages.length, 1, 'pack must produce exactly one Kodo archive');
-    const archiveName = packages[0].filename;
-    assert.equal(path.basename(archiveName), archiveName, 'pack archive must stay in the temporary directory');
+    const source = values.archive ?? (await packArchive(scratch, npmOptions, env));
+    const archiveName = path.basename(source);
     const archive = path.join(scratch, archiveName);
-    const sha256 = createHash('sha256')
-      .update(await readFile(archive))
-      .digest('hex');
+    const bytes = await readFile(source);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    if (values.archive !== undefined) {
+      const sums = await readFile(path.join(path.dirname(source), 'SHA256SUMS'), 'utf8');
+      const entry = /^([0-9a-f]{64}) [ *]([^\r\n]+)(?:\r?\n)?$/.exec(sums);
+      assert.ok(entry?.[1] === sha256 && entry[2] === archiveName, 'supplied archive does not match SHA256SUMS');
+      // Install the bytes just verified even if the caller later changes the source file.
+      await writeFile(archive, bytes, { flag: 'wx' });
+    }
     await execute(
       'npm',
       [
@@ -101,7 +118,7 @@ async function smoke() {
           defaultSkills: lock.components.length,
           upstreamFiles: lock.components.reduce((count, component) => count + component.files.length, 0),
           checks: [
-            'npm pack',
+            values.archive === undefined ? 'npm pack' : 'supplied archive matched SHA256SUMS',
             'isolated install --ignore-scripts',
             'installed contributor guide and linked AGENTS.md',
             'installed package bin and launcher',
