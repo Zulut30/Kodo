@@ -1,3 +1,5 @@
+import { safeRelative } from '@zulut30/kodo/cli/catalog.mjs';
+import { planInstallation } from '@zulut30/kodo/cli/installer.mjs';
 import { prepareBootstrap } from '@zulut30/kodo/runtime/project-bootstrap.mjs';
 import { emptyContainers } from '@zulut30/kodo/runtime/project-contracts.mjs';
 import { buildProjectTelemetry } from '@zulut30/kodo/runtime/project-telemetry.mjs';
@@ -11,8 +13,13 @@ interface Options {
 const options: Options = { enabled: true };
 const config = normalizeQualityConfig(options);
 config.mode.replace(/^./, first => first.toUpperCase());
+safeRelative('README.md').replace(/^./, first => first.toUpperCase());
 emptyContainers([{ id: 'first' }], [], []).map(container => container.kind.toUpperCase());
 await isCurrentQualityReceipt();
+
+export function installationChanges(plan: Awaited<ReturnType<typeof planInstallation>>) {
+  return plan.changes.map(change => change.status);
+}
 
 export function verifyReceipt(
   report: unknown,

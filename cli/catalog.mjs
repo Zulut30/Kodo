@@ -1,3 +1,4 @@
+/// <reference path="../runtime/catalog.mjs" />
 export {
   safeRelative,
   readJson,
