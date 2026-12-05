@@ -129,8 +129,15 @@ test('Symlink-to-regular-file typechange keeps diff sections aligned with numsta
   assert.match(both.diff, /new file mode 100644[\s\S]*\+regular-now/);
   assert.match(both.diff, /diff --git a\/next\.txt b\/next\.txt[\s\S]*-before\n\+after\n/);
 
-  // Only following file owned: unowned typechange's second section must never leak, and next.txt stays intact.
-  const onlyNext = await retryDiff({ project: root, baseSha }, ['next.txt'], head, {});
+  // Only following file owned via a glob scope that bypasses Git pathspec filtering:
+  // Git emits both link.txt and next.txt, so the parser itself must isolate the unowned typechange.
+  let seenArgs;
+  const { execute } = await import('../runtime/command.mjs');
+  const onlyNext = await retryDiff({ project: root, baseSha }, ['n*.txt'], head, {}, (cmd, args, options) => {
+    seenArgs = args;
+    return execute(cmd, args, options);
+  });
+  assert.deepEqual(seenArgs.slice(seenArgs.indexOf('--') + 1), []);
   assert.equal(onlyNext.truncated, false);
   assert.deepEqual(onlyNext.omittedFiles, []);
   assert.doesNotMatch(onlyNext.diff, /link\.txt|regular-now|target\.txt/);
@@ -180,4 +187,70 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(mismatched, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Unknown raw status letters (e.g. Z) must fail closed rather than shifting ownership boundaries.
+  const unknownStatus = await retryDiff(
+    { project: root, baseSha },
+    ['n*.txt'],
+    head,
+    {},
+    async (_cmd, _args, options) => {
+      options.consumeStdout(
+        ':120000 100644 aaaaaaa bbbbbbb Z\0link.txt\0' +
+          ':100644 100644 ccccccc ddddddd M\0next.txt\x00' +
+          '1\t1\tlink.txt\x001\t1\tnext.txt\0\0' +
+          'diff --git a/link.txt b/link.txt\ndeleted file mode 120000\n-target.txt\n' +
+          'diff --git a/link.txt b/link.txt\nnew file mode 100644\n+secret-link\n' +
+          'diff --git a/next.txt b/next.txt\n-before\n+after\n',
+      );
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  );
+  assert.deepEqual(unknownStatus, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Non-empty header without NUL NUL terminator must fail closed even on code 0.
+  const unterminatedHeader = await retryDiff(
+    { project: root, baseSha },
+    ['**'],
+    head,
+    {},
+    async (_cmd, _args, options) => {
+      options.consumeStdout(':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  );
+  assert.deepEqual(unterminatedHeader, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Typechange missing its second patch section must fail closed rather than saving half a patch.
+  const truncatedTypechange = await retryDiff(
+    { project: root, baseSha },
+    ['**'],
+    head,
+    {},
+    async (_cmd, _args, options) => {
+      options.consumeStdout(
+        ':120000 100644 aaaaaaa bbbbbbb T\0link.txt\x001\t1\tlink.txt\0\0' +
+          'diff --git a/link.txt b/link.txt\ndeleted file mode 120000\n-target.txt\n',
+      );
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  );
+  assert.deepEqual(truncatedTypechange, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Extra unexpected patch section or missing body after valid metadata must fail closed.
+  const extraSection = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(
+      ':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt\0\0' +
+        'diff --git a/a.txt b/a.txt\n+x\n' +
+        'diff --git a/extra.txt b/extra.txt\n+y\n',
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(extraSection, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  const missingBody = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt\0\0');
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(missingBody, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 });

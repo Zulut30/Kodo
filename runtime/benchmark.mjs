@@ -491,26 +491,25 @@ function wrapTrialProvider(provider, cell, options, env, save) {
   return wrapped;
 }
 
-async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, options) {
+async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, options, setCwd) {
   const { account, secrets, Engine, Store, save, signal } = context;
   const store = trialStore(new Store(path.join(home, 'state'), secrets), account);
   const forbidden = async () => {
     throw new Error('Benchmark delivery is forbidden');
   };
-  const engine = new Engine({
-    store,
-    secrets,
-    provider: wrapped,
-    ...(context.researcher ? { researcher: context.researcher } : {}),
-    delivery: {
-      deliver: forbidden,
-      releasePackage: forbidden,
-      prepareReleaseVersion: forbidden,
-      reconcileDelivery: forbidden,
-    },
-  });
-  let cwd = project;
   try {
+    const engine = new Engine({
+      store,
+      secrets,
+      provider: wrapped,
+      ...(context.researcher ? { researcher: context.researcher } : {}),
+      delivery: {
+        deliver: forbidden,
+        releasePackage: forbidden,
+        prepareReleaseVersion: forbidden,
+        reconcileDelivery: forbidden,
+      },
+    });
     if (!cell.engineRunId) {
       const run = await engine.create(fixture.prompt, {
         project,
@@ -530,7 +529,8 @@ async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, 
       cell.engineRunId = run.id;
       await save();
     }
-    cwd = store.getRun(cell.engineRunId).cwd || project;
+    let cwd = store.getRun(cell.engineRunId).cwd || project;
+    setCwd(cwd);
     const result = await engine.run(cell.engineRunId, { signal, resumeCancelled: true });
     if (result.metrics?.coordinatorLogicalCalls && typeof result.metrics.coordinatorLogicalCalls === 'object') {
       cell.engineLogicalCalls = Object.fromEntries(
@@ -541,12 +541,11 @@ async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, 
       );
     }
     cwd = result.cwd || project;
+    setCwd(cwd);
     // The real Engine uses <state>-worktrees. Never evaluate a caller's repo.
     if (!path.resolve(cwd).startsWith(path.resolve(home) + path.sep)) throw new Error('Engine workspace escaped trial');
     cell.researchRequests = count(result.research?.requests);
     return { cwd, fault: result.state !== 'succeeded' ? failure(result.error || { code: 'blocked' }, signal) : null };
-  } catch (error) {
-    throw Object.assign(error, { trialCwd: cwd });
   } finally {
     store.close();
   }
@@ -611,7 +610,10 @@ async function trial(cell, manifest, context) {
           }),
         signal,
       );
-    } else ({ cwd, fault } = await runKodoTrialCell(cell, fixture, home, project, wrapped, context, options));
+    } else
+      ({ cwd, fault } = await runKodoTrialCell(cell, fixture, home, project, wrapped, context, options, nextCwd => {
+        cwd = nextCwd;
+      }));
     if (signal?.aborted) fault = { code: 'cancelled' };
     if (fault && pendingCodes.has(fault.code)) throw Object.assign(new Error('Trial paused'), fault);
     const checked = await evaluateFixture({ fixture, cwd, baseline: cell.baseline });
@@ -633,7 +635,6 @@ async function trial(cell, manifest, context) {
     attempt.status = fault ? 'failed' : 'completed';
     if (fault) attempt.error = fault;
   } catch (error) {
-    if (error?.trialCwd) cwd = error.trialCwd;
     fault = failure(error, signal);
     attempt.error = fault;
     if (pendingCodes.has(fault.code)) {
