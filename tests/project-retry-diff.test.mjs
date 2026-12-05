@@ -253,4 +253,75 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(missingBody, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Truncated final section (cut right after `diff --git ` or missing trailing bytes of a real hunk) fails closed.
+  const realDiff = git(
+    root,
+    'diff',
+    '--no-color',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--raw',
+    '--numstat',
+    '-z',
+    '--patch',
+    baseSha,
+    head,
+  );
+  const bodyStart = realDiff.indexOf('\0\0') + 2;
+  const cutPrefix = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(realDiff.slice(0, bodyStart + 'diff --git '.length));
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(cutPrefix, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  const cutTail = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(realDiff.slice(0, -5));
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(cutTail, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Out-of-order sections must fail closed instead of attributing an unowned file's patch to an owned entry.
+  const swapped = await retryDiff({ project: root, baseSha }, ['p*.json'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(
+      ':100644 100644 aaaaaaa bbbbbbb M\0package.json\0' +
+        ':100644 100644 ccccccc ddddddd M\0registry.json\0' +
+        '1\t1\tpackage.json\x001\t1\tregistry.json\0\0' +
+        'diff --git a/registry.json b/registry.json\nindex ccccccc..ddddddd 100644\n--- a/registry.json\n+++ b/registry.json\n@@ -1 +1 @@\n-old\n+secret-registry\n' +
+        'diff --git a/package.json b/package.json\nindex aaaaaaa..bbbbbbb 100644\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-old\n+new\n',
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(swapped, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Corrupt non-numeric numstat row (e.g. `:broken\t0\tb.txt`) must fail closed.
+  const corruptNumstat = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(
+      ':100644 100644 aaaaaaa bbbbbbb M\0a.txt\0' +
+        ':100644 100644 ccccccc ddddddd M\0b.txt\0' +
+        '1\t0\ta.txt\0:broken\t0\tb.txt\0\0' +
+        'diff --git a/a.txt b/a.txt\nindex aaaaaaa..bbbbbbb 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -0,0 +1 @@\n+a\n' +
+        'diff --git a/b.txt b/b.txt\nindex ccccccc..ddddddd 100644\n--- a/b.txt\n+++ b/b.txt\n@@ -0,0 +1 @@\n+b\n',
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(corruptNumstat, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+});
+
+test('UTF-8 and C-quoted diff headers match owned metadata paths accurately', async t => {
+  const { root } = await repository(t);
+  await writeFile(path.join(root, 'файл с пробелом.txt'), 'before\n');
+  git(root, 'add', '--all');
+  git(root, 'commit', '-m', 'utf8 base');
+  const baseSha = git(root, 'rev-parse', 'HEAD').trim();
+  await writeFile(path.join(root, 'файл с пробелом.txt'), 'after\n');
+  git(root, 'add', '--all');
+  git(root, 'commit', '-m', 'utf8 head');
+  const head = git(root, 'rev-parse', 'HEAD').trim();
+
+  const captured = await retryDiff({ project: root, baseSha }, ['**/*.txt'], head, {});
+  assert.equal(captured.truncated, false);
+  assert.deepEqual(captured.omittedFiles, []);
+  assert.match(captured.diff, /-before\n\+after\n$/);
 });

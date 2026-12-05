@@ -18,6 +18,39 @@ function pathspecs(scopes) {
 }
 
 const RAW_ENTRY = /^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ ([ADMT])$/;
+const NUMSTAT_ROW = /^(?:(\d+)\t(\d+)|(-)\t(-))\t([^\0]+)$/;
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+const SECTION_META =
+  /^(?:index |old mode |new mode |new file mode |deleted file mode |--- |\+\+\+ |Binary files |GIT binary patch)/;
+const C_ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '\\': 92, '"': 34 };
+
+function decodeGitQuoted(text, start) {
+  if (text[start] !== '"') return null;
+  const bytes = [];
+  for (let i = start + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') return { value: Buffer.from(bytes).toString('utf8'), next: i + 1 };
+    if (ch === '\\') {
+      const next = text[++i];
+      if (next === undefined) return null;
+      if (Object.hasOwn(C_ESCAPES, next)) bytes.push(C_ESCAPES[next]);
+      else if (/^[0-7]{3}$/.test(text.slice(i, i + 3))) {
+        bytes.push(Number.parseInt(text.slice(i, i + 3), 8));
+        i += 2;
+      } else return null;
+    } else bytes.push(...Buffer.from(ch, 'utf8'));
+  }
+  return null;
+}
+
+function matchesDiffHeader(line, name) {
+  if (line === `diff --git a/${name} b/${name}`) return true;
+  if (!line.startsWith('diff --git "')) return false;
+  const first = decodeGitQuoted(line, 11);
+  if (!first || line[first.next] !== ' ') return false;
+  const second = decodeGitQuoted(line, first.next + 1);
+  return Boolean(second && second.next === line.length && first.value === `a/${name}` && second.value === `b/${name}`);
+}
 
 // Parse NUL-delimited `--raw --numstat -z` metadata (falling back to numstat-only
 // for synthetic streams). With --no-renames Git emits raw, numstat and patch
@@ -41,20 +74,153 @@ function parseDiffMetadata(header, scopes) {
   if (!rows.length || (statuses.length && statuses.length !== rows.length)) return null;
   const parsed = [];
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const firstTab = row.indexOf('\t');
-    const secondTab = firstTab < 0 ? -1 : row.indexOf('\t', firstTab + 1);
-    if (secondTab < 0) return null;
-    const name = row.slice(secondTab + 1);
+    const match = NUMSTAT_ROW.exec(rows[i]);
+    if (!match) return null;
+    const numstatBinary = match[3] === '-';
+    const added = numstatBinary ? null : Number(match[1]);
+    const deleted = numstatBinary ? null : Number(match[2]);
+    if (!numstatBinary && (!Number.isSafeInteger(added) || !Number.isSafeInteger(deleted))) return null;
+    const name = match[5];
     if (statuses.length && rawPaths[i] !== name) return null;
     parsed.push({
       name,
       owned: ownsPath(scopes, name),
-      binary: row.startsWith('-\t') || /[\x00-\x1f\x7f-\x9f]/.test(name),
+      binary: numstatBinary || /[\x00-\x1f\x7f-\x9f]/.test(name),
+      added,
+      deleted,
       sections: statuses[i] === 'T' ? 2 : 1,
     });
   }
   return parsed;
+}
+
+function createSectionValidator() {
+  let lineIndex = 0,
+    headerMatched = false,
+    hasBodyLine = false,
+    pendingNewMode = false,
+    pendingPlusHeader = false,
+    pendingHunk = false,
+    sawBinaryMarker = false,
+    hunkOld = 0,
+    hunkNew = 0,
+    fileAdded = 0,
+    fileDeleted = 0,
+    inLine = false,
+    linePrefix = '',
+    invalid = false;
+
+  function processMetaLine(line) {
+    if (line.startsWith('@@ ')) {
+      const match = HUNK_HEADER.exec(line);
+      if (!match) {
+        invalid = true;
+        return;
+      }
+      hunkOld = match[2] === undefined ? 1 : Number(match[2]);
+      hunkNew = match[4] === undefined ? 1 : Number(match[4]);
+      pendingHunk = false;
+      hasBodyLine = true;
+      return;
+    }
+    if (line.startsWith('\\ ')) return;
+    if (!SECTION_META.test(line)) {
+      invalid = true;
+      return;
+    }
+    hasBodyLine = true;
+    if (line.startsWith('old mode ')) pendingNewMode = true;
+    else if (line.startsWith('new mode ')) pendingNewMode = false;
+    else if (line.startsWith('--- ')) pendingPlusHeader = true;
+    else if (line.startsWith('+++ ')) {
+      pendingPlusHeader = false;
+      pendingHunk = true;
+    } else if (line.startsWith('Binary files ') || line.startsWith('GIT binary patch')) sawBinaryMarker = true;
+  }
+
+  function processLine(line, file) {
+    if (lineIndex === 0) {
+      if (!matchesDiffHeader(line, file.name)) invalid = true;
+      else headerMatched = true;
+      return;
+    }
+    if (hunkOld > 0 || hunkNew > 0) {
+      if (line[0] === ' ') {
+        hunkOld--;
+        hunkNew--;
+      } else if (line[0] === '+') {
+        hunkNew--;
+        fileAdded++;
+      } else if (line[0] === '-') {
+        hunkOld--;
+        fileDeleted++;
+      } else if (!line.startsWith('\\ ')) invalid = true;
+      if (hunkOld < 0 || hunkNew < 0) invalid = true;
+      return;
+    }
+    processMetaLine(line);
+  }
+
+  function resetSection() {
+    lineIndex = 0;
+    headerMatched = false;
+    hasBodyLine = false;
+    pendingNewMode = false;
+    pendingPlusHeader = false;
+    pendingHunk = false;
+    hunkOld = 0;
+    hunkNew = 0;
+    inLine = false;
+    linePrefix = '';
+  }
+
+  return {
+    get invalid() {
+      return invalid;
+    },
+    feed(text, file) {
+      if (invalid || !file || !text.length) return;
+      let start = 0;
+      while (start < text.length) {
+        const nl = text.indexOf('\n', start);
+        const end = nl < 0 ? text.length : nl;
+        const cap = lineIndex === 0 ? Math.max(4096, file.name.length * 8 + 64) : 96;
+        if (end > start) {
+          inLine = true;
+          if (linePrefix.length < cap)
+            linePrefix += text.slice(start, Math.min(end, start + (cap - linePrefix.length)));
+        }
+        if (nl < 0) break;
+        processLine(linePrefix, file);
+        lineIndex++;
+        linePrefix = '';
+        inLine = false;
+        if (invalid) return;
+        start = nl + 1;
+      }
+    },
+    endSection(file, isLastSectionOfFile) {
+      if (
+        inLine ||
+        !headerMatched ||
+        !hasBodyLine ||
+        pendingNewMode ||
+        pendingPlusHeader ||
+        pendingHunk ||
+        hunkOld !== 0 ||
+        hunkNew !== 0
+      )
+        invalid = true;
+      resetSection();
+      if (isLastSectionOfFile) {
+        if (file.added === null ? !sawBinaryMarker : fileAdded !== file.added || fileDeleted !== file.deleted)
+          invalid = true;
+        fileAdded = 0;
+        fileDeleted = 0;
+        sawBinaryMarker = false;
+      }
+    },
+  };
 }
 
 const failedCapture = () => ({ diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
@@ -75,11 +241,18 @@ export async function retryDiff(run, scopes, head, secrets, command = execute) {
     bytes = 0,
     rejected = false;
   const omittedFiles = [];
+  const validator = createSectionValidator();
   let diff = '',
     remaining = limit;
 
   function append(text) {
-    if (!files?.[index]?.owned || files[index].binary || rejected) return;
+    const file = files?.[index];
+    validator.feed(text, file);
+    if (validator.invalid) {
+      streamInvalid = true;
+      return;
+    }
+    if (!file?.owned || file.binary || rejected) return;
     bytes += Buffer.byteLength(text);
     if (bytes > remaining || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd]/.test(text)) {
       rejected = true;
@@ -107,7 +280,13 @@ export async function retryDiff(run, scopes, head, secrets, command = execute) {
       streamInvalid = true;
       return;
     }
-    if (++section < file.sections) return;
+    const last = ++section >= file.sections;
+    validator.endSection(file, last);
+    if (validator.invalid) {
+      streamInvalid = true;
+      return;
+    }
+    if (!last) return;
     finish();
   }
   function consumeStdout(chunk) {
