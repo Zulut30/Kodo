@@ -445,6 +445,8 @@ export async function retryDiff(run, scopes, head, secrets, command = execute) {
         '--no-renames',
         '--no-ext-diff',
         '--no-textconv',
+        '--no-relative',
+        '--submodule=short',
         '--src-prefix=a/',
         '--dst-prefix=b/',
         '--no-abbrev',

@@ -467,19 +467,22 @@ test('diff.noprefix, diff.suppressBlankEmpty, missing --- header, and missing no
   });
   assert.deepEqual(rejectedNoLf, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 
-  // Adding a gitlink (mode 160000) validates its Subproject commit SHA instead of computing a blob hash.
+  // Adding a gitlink (mode 160000) validates its Subproject commit SHA instead of computing a blob hash,
+  // and real Git invocation pins --submodule=short even when diff.submodule=log is configured.
   const commitSha = '1234567890abcdef1234567890abcdef12345678';
+  git(root, 'config', 'diff.submodule', 'log');
+  git(root, 'update-index', '--add', '--cacheinfo', `160000,${commitSha},sub`);
+  git(root, 'commit', '-m', 'add gitlink');
+  const gitlinkHead = git(root, 'rev-parse', 'HEAD').trim();
+  const gitlinkReal = await retryDiff({ project: root, baseSha: head }, ['sub'], gitlinkHead, {});
+  assert.equal(gitlinkReal.truncated, false);
+  assert.deepEqual(gitlinkReal.omittedFiles, []);
+  assert.match(gitlinkReal.diff, new RegExp(`\\+Subproject commit ${commitSha}\\n$`));
+
   const gitlinkStream =
     `:000000 160000 ${'0'.repeat(40)} ${commitSha} A\0sub\x001\t0\tsub\0\0` +
     'diff --git a/sub b/sub\nnew file mode 160000\nindex 0000000..1234567\n--- /dev/null\n+++ b/sub\n@@ -0,0 +1 @@\n' +
     `+Subproject commit ${commitSha}\n`;
-  const gitlinkOk = await retryDiff({ project: root, baseSha }, ['sub'], head, {}, async (_c, _a, opts) => {
-    opts.consumeStdout(gitlinkStream);
-    return { stdout: '', stderr: '', code: 0 };
-  });
-  assert.equal(gitlinkOk.truncated, false);
-  assert.match(gitlinkOk.diff, new RegExp(`\\+Subproject commit ${commitSha}\\n$`));
-
   const gitlinkTampered = await retryDiff({ project: root, baseSha }, ['sub'], head, {}, async (_c, _a, opts) => {
     opts.consumeStdout(
       gitlinkStream.replace(`+Subproject commit ${commitSha}`, `+Subproject commit ${'f'.repeat(40)}`),
