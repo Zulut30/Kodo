@@ -72,56 +72,9 @@ export function qualityPath(name) {
     throw qualityError('unsafe_path', 'unsafe or secret path');
   return name;
 }
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export function normalizeQualityConfig(input = {}) {
-  keys(
-    input,
-    [
-      'enabled',
-      'strictness',
-      'mode',
-      'tools',
-      'dialect',
-      'baseline',
-      'capabilities',
-      'checks',
-      'changedPaths',
-      'affectedPaths',
-      'timeoutMs',
-      'maxOutputBytes',
-    ],
-    'quality',
-  );
-  const config = {
-    enabled: true,
-    strictness: 'strict',
-    mode: 'quick',
-    tools: {},
-    baseline: [],
-    capabilities: Object.fromEntries(qualityCapabilities.map(c => [c, true])),
-    checks: [],
-    changedPaths: null,
-    affectedPaths: [],
-    timeoutMs: 120000,
-    maxOutputBytes: 1024 * 1024,
-    // The dialect has no default and is validated below.
-    .../** @type {{ dialect?: string }} */ (input),
-  };
-  if (
-    typeof config.enabled !== 'boolean' ||
-    !['strict', 'standard', 'adopt'].includes(config.strictness) ||
-    !['quick', 'standard', 'deep'].includes(config.mode)
-  )
-    throw qualityError('configuration', 'invalid quality enabled/strictness/mode');
-  for (const key of ['timeoutMs', 'maxOutputBytes'])
-    if (
-      !Number.isInteger(config[key]) ||
-      config[key] < 1 ||
-      config[key] > (key === 'timeoutMs' ? 1800000 : 16 * 1024 * 1024)
-    )
-      throw qualityError('configuration', `invalid quality ${key}`);
-  keys(config.tools, [...nativeTools, ...managed.keys()], 'quality.tools');
-  for (const [id, pin] of Object.entries(config.tools)) {
+function validateQualityTools(tools) {
+  keys(tools, [...nativeTools, ...managed.keys()], 'quality.tools');
+  for (const [id, pin] of Object.entries(tools)) {
     keys(pin, ['version', 'path'], `quality.tools.${id}`);
     if (!exact(pin.version)) throw qualityError('configuration', `quality tool ${id} requires an exact version`);
     if (pin.path !== undefined) {
@@ -132,25 +85,13 @@ export function normalizeQualityConfig(input = {}) {
     if (managed.has(id) && pin.version !== managed.get(id).version)
       throw qualityError('configuration', `quality ${id} pin differs from managed catalog`);
   }
-  if (
-    config.dialect !== undefined &&
-    (typeof config.dialect !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(config.dialect))
-  )
-    throw qualityError('configuration', 'invalid quality SQL dialect');
-  keys(config.capabilities, qualityCapabilities, 'quality.capabilities');
-  if (Object.values(config.capabilities).some(v => typeof v !== 'boolean'))
-    throw qualityError('configuration', 'quality capabilities require booleans');
-  config.capabilities = { ...Object.fromEntries(qualityCapabilities.map(c => [c, true])), ...config.capabilities };
-  for (const key of ['changedPaths', 'affectedPaths']) {
-    if (key === 'changedPaths' && config[key] === null) continue;
-    if (!Array.isArray(config[key]) || config[key].length > 20000)
-      throw qualityError('configuration', `invalid quality ${key}`);
-    config[key] = [...new Set(config[key].map(qualityPath))].sort();
-  }
-  if (!Array.isArray(config.baseline) || config.baseline.length > 10000)
+}
+
+function validateQualityBaseline(baseline) {
+  if (!Array.isArray(baseline) || baseline.length > 10000)
     throw qualityError('configuration', 'invalid quality baseline');
   const seen = new Set();
-  for (const entry of config.baseline) {
+  for (const entry of baseline) {
     keys(
       entry,
       ['file', 'line', 'ruleId', 'severity', 'fingerprint', 'sourceHash', 'language', 'capability', 'tool'],
@@ -178,10 +119,12 @@ export function normalizeQualityConfig(input = {}) {
     if (seen.has(identity)) throw qualityError('configuration', 'duplicate quality baseline');
     seen.add(identity);
   }
-  if (!Array.isArray(config.checks) || config.checks.length > 100)
-    throw qualityError('configuration', 'invalid quality checks');
+}
+
+function validateConfiguredChecks(checks) {
+  if (!Array.isArray(checks) || checks.length > 100) throw qualityError('configuration', 'invalid quality checks');
   const ids = new Set();
-  for (const check of config.checks) {
+  for (const check of checks) {
     keys(
       check,
       [
@@ -242,5 +185,72 @@ export function normalizeQualityConfig(input = {}) {
     // before execution. Node/PHP entrypoints must be project-relative files.
     if (['node', 'php'].includes(check.command)) qualityPath(check.args[0].replace(/^\.\//, ''));
   }
+}
+
+export function normalizeQualityConfig(input = {}) {
+  keys(
+    input,
+    [
+      'enabled',
+      'strictness',
+      'mode',
+      'tools',
+      'dialect',
+      'baseline',
+      'capabilities',
+      'checks',
+      'changedPaths',
+      'affectedPaths',
+      'timeoutMs',
+      'maxOutputBytes',
+    ],
+    'quality',
+  );
+  const config = {
+    enabled: true,
+    strictness: 'strict',
+    mode: 'quick',
+    tools: {},
+    baseline: [],
+    capabilities: Object.fromEntries(qualityCapabilities.map(c => [c, true])),
+    checks: [],
+    changedPaths: null,
+    affectedPaths: [],
+    timeoutMs: 120000,
+    maxOutputBytes: 1024 * 1024,
+    // The dialect has no default and is validated below.
+    .../** @type {{ dialect?: string }} */ (input),
+  };
+  if (
+    typeof config.enabled !== 'boolean' ||
+    !['strict', 'standard', 'adopt'].includes(config.strictness) ||
+    !['quick', 'standard', 'deep'].includes(config.mode)
+  )
+    throw qualityError('configuration', 'invalid quality enabled/strictness/mode');
+  for (const key of ['timeoutMs', 'maxOutputBytes'])
+    if (
+      !Number.isInteger(config[key]) ||
+      config[key] < 1 ||
+      config[key] > (key === 'timeoutMs' ? 1800000 : 16 * 1024 * 1024)
+    )
+      throw qualityError('configuration', `invalid quality ${key}`);
+  validateQualityTools(config.tools);
+  if (
+    config.dialect !== undefined &&
+    (typeof config.dialect !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(config.dialect))
+  )
+    throw qualityError('configuration', 'invalid quality SQL dialect');
+  keys(config.capabilities, qualityCapabilities, 'quality.capabilities');
+  if (Object.values(config.capabilities).some(v => typeof v !== 'boolean'))
+    throw qualityError('configuration', 'quality capabilities require booleans');
+  config.capabilities = { ...Object.fromEntries(qualityCapabilities.map(c => [c, true])), ...config.capabilities };
+  for (const key of ['changedPaths', 'affectedPaths']) {
+    if (key === 'changedPaths' && config[key] === null) continue;
+    if (!Array.isArray(config[key]) || config[key].length > 20000)
+      throw qualityError('configuration', `invalid quality ${key}`);
+    config[key] = [...new Set(config[key].map(qualityPath))].sort();
+  }
+  validateQualityBaseline(config.baseline);
+  validateConfiguredChecks(config.checks);
   return structuredClone(config);
 }

@@ -536,7 +536,182 @@ function tapCounts(stdout) {
   return counts;
 }
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
+function collectSnapshotUnsupported(baseGraph, baseRegistry, headGraph, headRegistry) {
+  const unsupported = new Map();
+  for (const [snapshot, graph, registry] of [
+    ...(baseGraph ? [['base', baseGraph, baseRegistry]] : []),
+    ['head', headGraph, headRegistry],
+  ])
+    for (const row of graph.unsupported) {
+      if (
+        row.scope !== 'exports' ||
+        graph.nodes.some(node => node.path === row.file && node.public) ||
+        registry?.contracts.some(contract => contract.entry === row.file)
+      )
+        unsupported.set(`${snapshot}:${row.id}`, { ...row, snapshot });
+    }
+  return [...unsupported.values()].sort((a, b) => compare(a.snapshot ?? '', b.snapshot ?? '') || compare(a.id, b.id));
+}
+
+function applyReportFindings(report, debtAt, contractFindings, plan) {
+  report.debt = debtAt();
+  report.findings = [
+    ...new Map([...report.debt.activeFindings, ...contractFindings].map(row => [row.id, row])).values(),
+  ].sort((a, b) => compare(a.id, b.id));
+  report.status =
+    report.unsupported.length ||
+    report.debt.invalidEntries.length ||
+    report.receipts.some(row => row.status === 'blocked')
+      ? 'blocked'
+      : report.findings.length || report.receipts.some(row => row.status === 'failed')
+        ? 'failed'
+        : plan
+          ? 'planned'
+          : 'passed';
+  report.passed = report.status === 'planned' ? null : report.status === 'passed';
+}
+
+async function runRequiredTests({ report, project, headSha, headFiles, evidenceTarget, context, ports, env, secrets }) {
+  const directory = await privateDirectory(evidenceTarget, project, context);
+  const fingerprint = runtime();
+  for (const { file } of report.requiredTests) {
+    context.checkpoint();
+    await verifyEvidence(report.receipts, directory);
+    await fence(project, headSha, context);
+    safeFile(file);
+    if (
+      !/\.test\.(?:mjs|js)$/.test(file) ||
+      !headFiles.some(row => row.path === file && ['100644', '100755'].includes(row.mode))
+    )
+      throw fail('configuration');
+    const start = performance.now();
+    let observation, error;
+    try {
+      // Node's test subprocess can reinterpret a leading '-' basename even
+      // after the parent's '--'. The absolute filename also fences that hop.
+      observation = await (ports.execute ?? execute)(
+        process.execPath,
+        ['--test', '--test-reporter=tap', '--', path.join(project, file)],
+        {
+          cwd: project,
+          signal: context.signal,
+          timeoutMs: context.remaining(),
+          env,
+          secrets,
+          allowFailure: true,
+          maxOutputBytes: MAX_OUTPUT,
+        },
+      );
+    } catch (cause) {
+      error = cause;
+      observation = cause.result ?? cause;
+    }
+    const evidence = [await capture(directory, report.receipts.length, observation, error, context)];
+    const counts = tapCounts(observation?.stdout),
+      exitCode = Number.isInteger(observation?.code) && observation.code >= 0 ? observation.code : null;
+    const incomplete =
+      error ||
+      !counts ||
+      typeof observation?.stderr !== 'string' ||
+      observation?.outputTruncated ||
+      exitCode === null ||
+      observation?.signal ||
+      Buffer.byteLength(observation?.stdout ?? '') + Buffer.byteLength(observation?.stderr ?? '') > MAX_OUTPUT;
+    const status =
+      incomplete || (counts && (counts.cancelled || counts.skipped || counts.todo))
+        ? 'blocked'
+        : exitCode !== 0 || counts.fail
+          ? 'failed'
+          : 'passed';
+    report.receipts.push({
+      id: hash([headSha, file, report.hashes.source, report.hashes.policy, report.hashes.registry, fingerprint]),
+      file,
+      status,
+      exitCode,
+      durationMs: performance.now() - start,
+      headSha,
+      sourceHash: report.hashes.source,
+      policyHash: report.hashes.policy,
+      registryHash: report.hashes.registry,
+      runtime: fingerprint,
+      counts,
+      evidence,
+    });
+    await verifyEvidence(report.receipts, directory);
+    await fence(project, headSha, context);
+    if (hash(runtime()) !== hash(fingerprint)) throw fail('changed_head');
+    if (status === 'blocked') break;
+  }
+  return directory;
+}
+
+async function evaluatePolicySnapshots({
+  project,
+  options,
+  ports,
+  headSha,
+  baseFiles,
+  headFiles,
+  basePolicy,
+  headPolicy,
+  changedPaths,
+  context,
+}) {
+  validateLayout(headFiles, headPolicy);
+  if (basePolicy) validateLayout(baseFiles, basePolicy);
+  const isRust = headPolicy.schemaVersion === 2 && headPolicy.language === 'rust';
+  const baseIsRust = Boolean(basePolicy && basePolicy.schemaVersion === 2 && basePolicy.language === 'rust');
+  const baseRegistry =
+    !isRust && basePolicy && basePolicy.schemaVersion === 1
+      ? await document(project, baseFiles, basePolicy.contracts, context)
+      : null;
+  const headRegistry = isRust ? null : await document(project, headFiles, headPolicy.contracts, context);
+  const baseGraph =
+    isRust && !baseIsRust
+      ? null
+      : await readArchitectureGraph({ project, headSha: options.baseSha, policy: basePolicy ?? headPolicy });
+  const headGraph = await readArchitectureGraph({ project, headSha, policy: headPolicy });
+  context.checkpoint();
+  const baseFindings =
+    basePolicy && baseGraph && (!isRust || baseIsRust)
+      ? evaluateArchitecture({ policy: basePolicy, graph: baseGraph }).findings
+      : [];
+  const diffInputs = isRust ? await rustDiffInputs(project, options, ports, headSha, changedPaths, context) : {};
+  const headFindings = isRust
+    ? evaluateArchitecture({
+        policy: headPolicy,
+        graph: headGraph,
+        ...diffInputs,
+        basePolicy: baseIsRust ? basePolicy : null,
+        baseGraph,
+      }).findings
+    : evaluateArchitecture({ policy: headPolicy, graph: headGraph }).findings;
+  const contracts = isRust
+    ? { requiredTests: [], findings: [] }
+    : new ContractRegistry().plan({
+        base: baseRegistry,
+        head: headRegistry,
+        baseGraph,
+        headGraph,
+        changedPaths,
+      });
+  const rustContractChanged =
+    isRust &&
+    touchedRustContractCrate(changedPaths, [...(baseIsRust ? [[basePolicy, baseGraph]] : []), [headPolicy, headGraph]]);
+  return {
+    isRust,
+    baseIsRust,
+    baseRegistry,
+    headRegistry,
+    baseGraph,
+    headGraph,
+    baseFindings,
+    headFindings,
+    contracts,
+    rustContractChanged,
+  };
+}
+
 async function compose(options, ports, plan) {
   if (!options || !sha(options.baseSha) || (options.headSha !== undefined && !sha(options.headSha)))
     throw fail('arguments');
@@ -619,189 +794,70 @@ async function compose(options, ports, plan) {
     await fence(project, headSha, context);
     return report;
   }
-  validateLayout(headFiles, headPolicy);
-  if (basePolicy) validateLayout(baseFiles, basePolicy);
-  const isRust = headPolicy.schemaVersion === 2 && headPolicy.language === 'rust';
-  const baseIsRust = Boolean(basePolicy && basePolicy.schemaVersion === 2 && basePolicy.language === 'rust');
-  const baseRegistry =
-    !isRust && basePolicy && basePolicy.schemaVersion === 1
-      ? await document(project, baseFiles, basePolicy.contracts, context)
-      : null;
-  const headRegistry = isRust ? null : await document(project, headFiles, headPolicy.contracts, context);
-  const baseGraph =
-    isRust && !baseIsRust
-      ? null
-      : await readArchitectureGraph({
-          project,
-          headSha: options.baseSha,
-          policy: basePolicy ?? headPolicy,
-        });
-  const headGraph = await readArchitectureGraph({ project, headSha, policy: headPolicy });
-  context.checkpoint();
-  const baseFindings =
-    basePolicy && baseGraph && (!isRust || baseIsRust)
-      ? evaluateArchitecture({ policy: basePolicy, graph: baseGraph }).findings
-      : [];
-  const diffInputs = isRust ? await rustDiffInputs(project, options, ports, headSha, changedPaths, context) : {};
-  const headFindings = isRust
-    ? evaluateArchitecture({
-        policy: headPolicy,
-        graph: headGraph,
-        ...diffInputs,
-        basePolicy: baseIsRust ? basePolicy : null,
-        baseGraph,
-      }).findings
-    : evaluateArchitecture({ policy: headPolicy, graph: headGraph }).findings;
-  const contracts = isRust
-    ? { requiredTests: [], findings: [] }
-    : new ContractRegistry().plan({
-        base: baseRegistry,
-        head: headRegistry,
-        baseGraph,
-        headGraph,
-        changedPaths,
-      });
-  const rustContractChanged =
-    isRust &&
-    touchedRustContractCrate(changedPaths, [...(baseIsRust ? [[basePolicy, baseGraph]] : []), [headPolicy, headGraph]]);
+  const evaluated = await evaluatePolicySnapshots({
+    project,
+    options,
+    ports,
+    headSha,
+    baseFiles,
+    headFiles,
+    basePolicy,
+    headPolicy,
+    changedPaths,
+    context,
+  });
   const now = ports.now ?? (() => new Date().toISOString());
   const debtAt = () =>
     applyArchitectureDebt({
-      findings: headFindings,
-      baseFindings,
+      findings: evaluated.headFindings,
+      baseFindings: evaluated.baseFindings,
       baseline: headPolicy.baseline,
       exceptions: headPolicy.exceptions,
       changedPaths,
       now: now(),
     });
-  const unsupported = new Map();
-  for (const [snapshot, graph, registry] of [
-    ...(baseGraph ? [['base', baseGraph, baseRegistry]] : []),
-    ['head', headGraph, headRegistry],
-  ])
-    for (const row of graph.unsupported) {
-      if (
-        row.scope !== 'exports' ||
-        graph.nodes.some(node => node.path === row.file && node.public) ||
-        registry?.contracts.some(contract => contract.entry === row.file)
-      )
-        unsupported.set(`${snapshot}:${row.id}`, { ...row, snapshot });
-    }
   report = {
     ...report,
     hashes: {
-      source: headGraph.sourceHash,
+      source: evaluated.headGraph.sourceHash,
       policy: hash(headPolicy),
-      registry: isRust ? hash(null) : hash(normalizedRegistry(headRegistry)),
+      registry: evaluated.isRust ? hash(null) : hash(normalizedRegistry(evaluated.headRegistry)),
     },
-    baseRulesEvaluated: isRust ? baseIsRust : basePolicy !== null,
-    unsupported: [...unsupported.values()].sort(
-      (a, b) => compare(a.snapshot ?? '', b.snapshot ?? '') || compare(a.id, b.id),
+    baseRulesEvaluated: evaluated.isRust ? evaluated.baseIsRust : basePolicy !== null,
+    unsupported: collectSnapshotUnsupported(
+      evaluated.baseGraph,
+      evaluated.baseRegistry,
+      evaluated.headGraph,
+      evaluated.headRegistry,
     ),
-    requiredTests: contracts.requiredTests,
-    requiresReview: report.requiresReview || rustContractChanged,
-    fullVerificationRequired: report.fullVerificationRequired || rustContractChanged,
+    requiredTests: evaluated.contracts.requiredTests,
+    requiresReview: report.requiresReview || evaluated.rustContractChanged,
+    fullVerificationRequired: report.fullVerificationRequired || evaluated.rustContractChanged,
   };
-  const update = () => {
-    report.debt = debtAt();
-    report.findings = [
-      ...new Map([...report.debt.activeFindings, ...contracts.findings].map(row => [row.id, row])).values(),
-    ].sort((a, b) => compare(a.id, b.id));
-    report.status =
-      report.unsupported.length ||
-      report.debt.invalidEntries.length ||
-      report.receipts.some(row => row.status === 'blocked')
-        ? 'blocked'
-        : report.findings.length || report.receipts.some(row => row.status === 'failed')
-          ? 'failed'
-          : plan
-            ? 'planned'
-            : 'passed';
-    report.passed = report.status === 'planned' ? null : report.status === 'passed';
-  };
-  update();
+  applyReportFindings(report, debtAt, evaluated.contracts.findings, plan);
   await fence(project, headSha, context);
   const evidenceTarget = options.evidenceDir ?? path.join(os.tmpdir(), 'kodo-architecture-evidence');
   if (!plan && options.evidenceDir !== undefined) await evidenceLocation(evidenceTarget, project);
   let directory;
   if (!plan && report.status === 'passed' && report.requiredTests.length) {
-    directory = await privateDirectory(evidenceTarget, project, context);
-    const fingerprint = runtime();
-    for (const { file } of report.requiredTests) {
-      context.checkpoint();
-      await verifyEvidence(report.receipts, directory);
-      await fence(project, headSha, context);
-      safeFile(file);
-      if (
-        !/\.test\.(?:mjs|js)$/.test(file) ||
-        !headFiles.some(row => row.path === file && ['100644', '100755'].includes(row.mode))
-      )
-        throw fail('configuration');
-      const start = performance.now();
-      let observation, error;
-      try {
-        // Node's test subprocess can reinterpret a leading '-' basename even
-        // after the parent's '--'. The absolute filename also fences that hop.
-        observation = await (ports.execute ?? execute)(
-          process.execPath,
-          ['--test', '--test-reporter=tap', '--', path.join(project, file)],
-          {
-            cwd: project,
-            signal: context.signal,
-            timeoutMs: context.remaining(),
-            env,
-            secrets,
-            allowFailure: true,
-            maxOutputBytes: MAX_OUTPUT,
-          },
-        );
-      } catch (cause) {
-        error = cause;
-        observation = cause.result ?? cause;
-      }
-      const evidence = [await capture(directory, report.receipts.length, observation, error, context)];
-      const counts = tapCounts(observation?.stdout),
-        exitCode = Number.isInteger(observation?.code) && observation.code >= 0 ? observation.code : null;
-      const incomplete =
-        error ||
-        !counts ||
-        typeof observation?.stderr !== 'string' ||
-        observation?.outputTruncated ||
-        exitCode === null ||
-        observation?.signal ||
-        Buffer.byteLength(observation?.stdout ?? '') + Buffer.byteLength(observation?.stderr ?? '') > MAX_OUTPUT;
-      const status =
-        incomplete || (counts && (counts.cancelled || counts.skipped || counts.todo))
-          ? 'blocked'
-          : exitCode !== 0 || counts.fail
-            ? 'failed'
-            : 'passed';
-      report.receipts.push({
-        id: hash([headSha, file, report.hashes.source, report.hashes.policy, report.hashes.registry, fingerprint]),
-        file,
-        status,
-        exitCode,
-        durationMs: performance.now() - start,
-        headSha,
-        sourceHash: report.hashes.source,
-        policyHash: report.hashes.policy,
-        registryHash: report.hashes.registry,
-        runtime: fingerprint,
-        counts,
-        evidence,
-      });
-      await verifyEvidence(report.receipts, directory);
-      await fence(project, headSha, context);
-      if (hash(runtime()) !== hash(fingerprint)) throw fail('changed_head');
-      if (status === 'blocked') break;
-    }
+    directory = await runRequiredTests({
+      report,
+      project,
+      headSha,
+      headFiles,
+      evidenceTarget,
+      context,
+      ports,
+      env,
+      secrets,
+    });
   }
   if (directory) {
     await verifyEvidence(report.receipts, directory);
     await verifyPrivacy(directory, report.receipts, context);
   }
   await fence(project, headSha, context);
-  update();
+  applyReportFindings(report, debtAt, evaluated.contracts.findings, plan);
   return report;
 }
 

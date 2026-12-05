@@ -155,8 +155,127 @@ function reverseModules(graphs) {
   };
 }
 
+function validateRegistrySnapshot(ctx, data, targetGraph) {
+  const { oldContracts, inventories, filesOf, finding, checkTests } = ctx;
+  const entries = new Map();
+  for (const module of targetGraph.modules) for (const entry of module.public) entries.set(entry, module.id);
+  const byEntry = new Map();
+  for (const contract of data?.contracts ?? []) {
+    if (!byEntry.has(contract.entry)) byEntry.set(contract.entry, []);
+    byEntry.get(contract.entry).push(contract);
+    const node = targetGraph.nodes.find(row => row.kind === 'file' && row.path === contract.entry);
+    if (
+      entries.get(contract.entry) !== contract.module ||
+      !node ||
+      node.module !== contract.module ||
+      !node.public ||
+      !equal(node.exports, contract.exports) ||
+      targetGraph.unsupported.some(row => row.scope === 'exports' && row.file === contract.entry)
+    )
+      finding('contract.exports', contract);
+    checkTests(contract.tests, contract, targetGraph);
+  }
+  for (const [entry, module] of entries)
+    if (byEntry.get(entry)?.length !== 1) finding('contract.exports', { entry, module });
+  const history = new Map();
+  for (const row of data?.migrations ?? []) {
+    const contract = (data?.contracts ?? []).find(contract => contract.id === row.contractId) ??
+      oldContracts.get(row.contractId) ?? { id: row.contractId, entry: null, module: null };
+    const previous = history.get(row.contractId);
+    if (
+      (row.toVersion !== null && row.toVersion <= row.fromVersion) ||
+      (previous && (previous.toVersion === null || previous.toVersion !== row.fromVersion))
+    )
+      finding('contract.migration', contract);
+    if (!regular(inventories.get(targetGraph).get(row.plan)))
+      finding('contract.migration', contract, { relatedFiles: [row.plan] });
+    for (const mapping of row.tests) checkTests(mapping.files, contract, targetGraph, mapping.module);
+    const mapped = new Set(row.tests.map(mapping => mapping.module));
+    for (const consumer of row.consumers)
+      if (!mapped.has(consumer))
+        finding('contract.tests', contract, { toModule: consumer, participants: filesOf(consumer) });
+    if (!row.tests.some(mapping => !row.consumers.includes(mapping.module))) finding('contract.tests', contract);
+    history.set(row.contractId, row);
+  }
+  for (const [id, row] of history) {
+    const active = (data?.contracts ?? []).find(contract => contract.id === id);
+    if (row.toVersion === null ? Boolean(active) : active?.version !== row.toVersion)
+      finding('contract.version', active ?? oldContracts.get(id));
+  }
+}
+
+function evaluateContractTransitions(ctx, { before, after, newGraph, changedModules, consumersOf }) {
+  const { oldContracts, newContracts, filesOf, finding, checkTests, selectContract, requiredConsumers, changes } = ctx;
+  const oldMigrations = before?.migrations ?? [],
+    newMigrations = after?.migrations ?? [];
+  if (
+    oldMigrations.length > newMigrations.length ||
+    oldMigrations.some((row, index) => !equal(row, newMigrations[index]))
+  )
+    finding('contract.migration', null);
+  const appended = newMigrations.slice(oldMigrations.length),
+    usedMigrations = new Set();
+  const retiredIds = new Set(oldMigrations.filter(row => row.toVersion === null).map(row => row.contractId));
+  for (const id of sorted([...oldContracts.keys(), ...newContracts.keys()])) {
+    const old = oldContracts.get(id),
+      current = newContracts.get(id),
+      contract = current ?? old;
+    const consumers = sorted([...consumersOf(contract.module), ...(old ? consumersOf(old.module) : [])]);
+    let kind = null;
+    if (!old) {
+      kind = 'added';
+      if (retiredIds.has(id) || newMigrations.some(row => row.contractId === id && row.toVersion === null))
+        finding('contract.version', contract);
+    } else if (!current) kind = 'retired';
+    else if (
+      old.version !== current.version ||
+      !equal(
+        [old.module, old.entry, old.exports, old.shapeHash],
+        [current.module, current.entry, current.exports, current.shapeHash],
+      )
+    )
+      kind = 'breaking';
+    if (!kind) continue;
+    changes.push({
+      contractId: id,
+      kind,
+      fromVersion: old?.version ?? null,
+      toVersion: current?.version ?? null,
+      consumers,
+    });
+    if (current) selectContract(current);
+    for (const consumer of consumers) requiredConsumers.add(consumer);
+    if (kind === 'added') continue;
+    if (current && current.version <= old.version) finding('contract.version', current);
+    const matches = appended.filter(
+      row => row.contractId === id && row.fromVersion === old.version && row.toVersion === (current?.version ?? null),
+    );
+    if (matches.length !== 1) finding('contract.migration', contract);
+    const migration = matches[0];
+    if (migration) {
+      usedMigrations.add(migration);
+      if (!equal(migration.consumers, consumers))
+        finding('contract.dependent', contract, { participants: consumers.flatMap(filesOf) });
+      const mappings = new Map(migration.tests.map(row => [row.module, row.files]));
+      // The old producer still needs replacement coverage when retired/moved.
+      for (const module of sorted([old.module, contract.module, ...consumers]))
+        checkTests(mappings.get(module) ?? [], contract, newGraph, module, true);
+      for (const module of mappings.keys())
+        if (![old.module, contract.module, ...consumers].includes(module))
+          finding('contract.migration', contract, { toModule: module });
+    }
+    for (const consumer of consumers)
+      if (!changedModules.has(consumer))
+        finding('contract.dependent', contract, { toModule: consumer, relatedFiles: filesOf(consumer) });
+  }
+  // Newly invented history cannot excuse an unrelated or unchanged interface.
+  if (before)
+    for (const row of appended)
+      if (!usedMigrations.has(row))
+        finding('contract.migration', newContracts.get(row.contractId) ?? oldContracts.get(row.contractId));
+}
+
 export class ContractRegistry {
-  // oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
   plan(input) {
     record(input, ['base', 'head', 'baseGraph', 'headGraph', 'changedPaths']);
     const { base, head, baseGraph, headGraph, changedPaths } = input;
@@ -170,9 +289,7 @@ export class ContractRegistry {
     const nodes = new Map(
       [...oldGraph.nodes, ...newGraph.nodes].filter(row => row.kind === 'file').map(row => [row.path, row]),
     );
-    const inventories = new Map(
-      [oldGraph, newGraph].map(graph => [graph, new Map(graph.files.map(row => [row.path, row.mode]))]),
-    );
+    const inventories = new Map([oldGraph, newGraph].map(g => [g, new Map(g.files.map(row => [row.path, row.mode]))]));
     const moduleFiles = new Map();
     for (const row of nodes.values()) {
       if (!moduleFiles.has(row.module)) moduleFiles.set(row.module, []);
@@ -230,8 +347,8 @@ export class ContractRegistry {
       requiredTests.get(file).modules.add(module);
       if (requiredTests.size > 20000) fail('scope_limit');
     };
-    const checkTests = (files, contract, graph, module = contract.module, select = false) => {
-      const inventory = inventories.get(graph);
+    const checkTests = (files, contract, targetGraph, module = contract.module, select = false) => {
+      const inventory = inventories.get(targetGraph);
       if (!files.length)
         finding('contract.tests', contract, {
           toModule: module === contract.module ? null : module,
@@ -248,128 +365,23 @@ export class ContractRegistry {
       }
     };
     const selectContract = contract => checkTests(contract.tests, contract, newGraph, contract.module, true);
-
-    const validateSnapshot = (data, graph) => {
-      const entries = new Map();
-      for (const module of graph.modules) for (const entry of module.public) entries.set(entry, module.id);
-      const byEntry = new Map();
-      for (const contract of data?.contracts ?? []) {
-        if (!byEntry.has(contract.entry)) byEntry.set(contract.entry, []);
-        byEntry.get(contract.entry).push(contract);
-        const node = graph.nodes.find(row => row.kind === 'file' && row.path === contract.entry);
-        if (
-          entries.get(contract.entry) !== contract.module ||
-          !node ||
-          node.module !== contract.module ||
-          !node.public ||
-          !equal(node.exports, contract.exports) ||
-          graph.unsupported.some(row => row.scope === 'exports' && row.file === contract.entry)
-        )
-          finding('contract.exports', contract);
-        checkTests(contract.tests, contract, graph);
-      }
-      for (const [entry, module] of entries)
-        if (byEntry.get(entry)?.length !== 1) finding('contract.exports', { entry, module });
-      const history = new Map();
-      for (const row of data?.migrations ?? []) {
-        const contract = (data?.contracts ?? []).find(contract => contract.id === row.contractId) ??
-          oldContracts.get(row.contractId) ?? { id: row.contractId, entry: null, module: null };
-        const previous = history.get(row.contractId);
-        if (
-          (row.toVersion !== null && row.toVersion <= row.fromVersion) ||
-          (previous && (previous.toVersion === null || previous.toVersion !== row.fromVersion))
-        )
-          finding('contract.migration', contract);
-        if (!regular(inventories.get(graph).get(row.plan)))
-          finding('contract.migration', contract, { relatedFiles: [row.plan] });
-        for (const mapping of row.tests) checkTests(mapping.files, contract, graph, mapping.module);
-        const mapped = new Set(row.tests.map(mapping => mapping.module));
-        for (const consumer of row.consumers)
-          if (!mapped.has(consumer))
-            finding('contract.tests', contract, { toModule: consumer, participants: filesOf(consumer) });
-        if (!row.tests.some(mapping => !row.consumers.includes(mapping.module))) finding('contract.tests', contract);
-        history.set(row.contractId, row);
-      }
-      for (const [id, row] of history) {
-        const active = (data?.contracts ?? []).find(contract => contract.id === id);
-        if (row.toVersion === null ? Boolean(active) : active?.version !== row.toVersion)
-          finding('contract.version', active ?? oldContracts.get(id));
-      }
+    const ctx = {
+      oldContracts,
+      newContracts,
+      inventories,
+      filesOf,
+      finding,
+      checkTests,
+      selectContract,
+      requiredConsumers,
+      changes,
     };
     // An unenrolled historical graph is discovery data, not evidence of old
     // registry compliance. In particular, first adoption needs no old registry.
-    if (before) validateSnapshot(before, oldGraph);
-    validateSnapshot(after, newGraph);
+    if (before) validateRegistrySnapshot(ctx, before, oldGraph);
+    validateRegistrySnapshot(ctx, after, newGraph);
     if (before && !after) finding('contract.version', null);
-
-    const oldMigrations = before?.migrations ?? [],
-      newMigrations = after?.migrations ?? [];
-    if (
-      oldMigrations.length > newMigrations.length ||
-      oldMigrations.some((row, index) => !equal(row, newMigrations[index]))
-    )
-      finding('contract.migration', null);
-    const appended = newMigrations.slice(oldMigrations.length),
-      usedMigrations = new Set();
-    const retiredIds = new Set(oldMigrations.filter(row => row.toVersion === null).map(row => row.contractId));
-    for (const id of sorted([...oldContracts.keys(), ...newContracts.keys()])) {
-      const old = oldContracts.get(id),
-        current = newContracts.get(id),
-        contract = current ?? old;
-      const consumers = sorted([...consumersOf(contract.module), ...(old ? consumersOf(old.module) : [])]);
-      let kind = null;
-      if (!old) {
-        kind = 'added';
-        if (retiredIds.has(id) || newMigrations.some(row => row.contractId === id && row.toVersion === null))
-          finding('contract.version', contract);
-      } else if (!current) kind = 'retired';
-      else if (
-        old.version !== current.version ||
-        !equal(
-          [old.module, old.entry, old.exports, old.shapeHash],
-          [current.module, current.entry, current.exports, current.shapeHash],
-        )
-      )
-        kind = 'breaking';
-      if (!kind) continue;
-      changes.push({
-        contractId: id,
-        kind,
-        fromVersion: old?.version ?? null,
-        toVersion: current?.version ?? null,
-        consumers,
-      });
-      if (current) selectContract(current);
-      for (const consumer of consumers) requiredConsumers.add(consumer);
-      if (kind === 'added') continue;
-      if (current && current.version <= old.version) finding('contract.version', current);
-      const matches = appended.filter(
-        row => row.contractId === id && row.fromVersion === old.version && row.toVersion === (current?.version ?? null),
-      );
-      if (matches.length !== 1) finding('contract.migration', contract);
-      const migration = matches[0];
-      if (migration) {
-        usedMigrations.add(migration);
-        if (!equal(migration.consumers, consumers))
-          finding('contract.dependent', contract, { participants: consumers.flatMap(filesOf) });
-        const mappings = new Map(migration.tests.map(row => [row.module, row.files]));
-        // The old producer still needs replacement coverage when retired/moved.
-        for (const module of sorted([old.module, contract.module, ...consumers]))
-          checkTests(mappings.get(module) ?? [], contract, newGraph, module, true);
-        for (const module of mappings.keys())
-          if (![old.module, contract.module, ...consumers].includes(module))
-            finding('contract.migration', contract, { toModule: module });
-      }
-      for (const consumer of consumers)
-        if (!changedModules.has(consumer))
-          finding('contract.dependent', contract, { toModule: consumer, relatedFiles: filesOf(consumer) });
-    }
-    // Newly invented history cannot excuse an unrelated or unchanged interface.
-    if (before)
-      for (const row of appended)
-        if (!usedMigrations.has(row))
-          finding('contract.migration', newContracts.get(row.contractId) ?? oldContracts.get(row.contractId));
-
+    evaluateContractTransitions(ctx, { before, after, newGraph, changedModules, consumersOf });
     for (const module of changedModules) {
       if (![...oldContracts.values(), ...newContracts.values()].some(row => row.module === module)) continue;
       const consumers = consumersOf(module);

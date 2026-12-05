@@ -156,7 +156,66 @@ function jsonc(text) {
     throw qualityError('configuration', 'invalid quality JSONC compiler configuration');
   }
 }
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
+async function validateTsConfigManifest(root, name, names, configNames, queue, documents, checkedPath) {
+  const config = jsonc(await readFile(path.join(root, name), 'utf8'));
+  documents.set(name, config);
+  if (config.compilerOptions !== undefined && !object(config.compilerOptions))
+    throw qualityError('configuration', 'invalid TypeScript compiler options');
+  if (
+    config.references !== undefined &&
+    (!Array.isArray(config.references) || config.references.some(ref => !object(ref) || typeof ref.path !== 'string'))
+  )
+    throw qualityError('configuration', 'invalid TypeScript project references');
+  for (const key of ['files', 'include', 'exclude'])
+    if (config[key] !== undefined) {
+      if (!Array.isArray(config[key])) throw qualityError('configuration', 'invalid TypeScript file scope');
+      for (const value of config[key]) await checkedPath(name, value, true);
+    }
+  if (config.extends !== undefined)
+    for (const value of Array.isArray(config.extends) ? config.extends : [config.extends]) {
+      if (typeof value !== 'string' || !value.trim())
+        throw qualityError('configuration', 'invalid TypeScript extends scope');
+      if (value.startsWith('.') || path.isAbsolute(value)) {
+        await checkedPath(name, value);
+        const dependency = localTypeScriptConfig(name, value, names);
+        if (dependency && !configNames.has(dependency)) {
+          configNames.add(dependency);
+          queue.push({ path: dependency });
+        }
+      } else if (!/^@?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(value))
+        throw qualityError('unsafe_path', 'unsafe TypeScript dependency config');
+    }
+  if (Array.isArray(config.extends) && !config.extends.length)
+    throw qualityError('configuration', 'invalid TypeScript extends scope');
+  for (const ref of config.references ?? []) await checkedPath(name, ref.path);
+  for (const value of config.compilerOptions?.typeRoots ?? []) await checkedPath(name, value);
+  for (const values of Object.values(config.compilerOptions?.paths ?? {}))
+    for (const value of values) await checkedPath(name, value, true);
+  if (config.compilerOptions?.baseUrl !== undefined) await checkedPath(name, config.compilerOptions.baseUrl);
+}
+
+async function validateCargoManifestScope(name, documents, checkedPath) {
+  const doc = documents.get(name);
+  for (const patterns of [doc.workspace?.members, doc.workspace?.exclude]) {
+    if (patterns === undefined) continue;
+    if (!Array.isArray(patterns)) throw qualityError('configuration', 'invalid Cargo workspace members or excludes');
+    for (const pattern of patterns) {
+      if (typeof pattern !== 'string' || /[*?[{].*\/\.\.(?:\/|$)/.test(pattern))
+        throw qualityError('unsafe_path', 'unsafe Cargo workspace pattern');
+      await checkedPath(name, pattern, true);
+    }
+  }
+  if (doc.package?.workspace !== undefined) await checkedPath(name, doc.package.workspace);
+  const visit = async value => {
+    if (!object(value)) return;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === 'path') await checkedPath(name, item);
+      else if (object(item)) await visit(item);
+    }
+  };
+  await visit(doc);
+}
+
 async function validateManifestScope(root, files, documents) {
   const checkedPath = async (from, value, glob = false) => {
     if (typeof value !== 'string' || !value || /[\\\x00-\x1f]/.test(value) || /^(?:[A-Za-z]:|\/|~)/.test(value))
@@ -174,66 +233,9 @@ async function validateManifestScope(root, files, documents) {
   for (const file of queue) {
     const name = file.path,
       base = path.posix.basename(name);
-    if (configNames.has(name)) {
-      const config = jsonc(await readFile(path.join(root, name), 'utf8'));
-      documents.set(name, config);
-      if (config.compilerOptions !== undefined && !object(config.compilerOptions))
-        throw qualityError('configuration', 'invalid TypeScript compiler options');
-      if (
-        config.references !== undefined &&
-        (!Array.isArray(config.references) ||
-          config.references.some(ref => !object(ref) || typeof ref.path !== 'string'))
-      )
-        throw qualityError('configuration', 'invalid TypeScript project references');
-      for (const key of ['files', 'include', 'exclude'])
-        if (config[key] !== undefined) {
-          if (!Array.isArray(config[key])) throw qualityError('configuration', 'invalid TypeScript file scope');
-          for (const value of config[key]) await checkedPath(name, value, true);
-        }
-      if (config.extends !== undefined)
-        for (const value of Array.isArray(config.extends) ? config.extends : [config.extends]) {
-          if (typeof value !== 'string' || !value.trim())
-            throw qualityError('configuration', 'invalid TypeScript extends scope');
-          if (value.startsWith('.') || path.isAbsolute(value)) {
-            await checkedPath(name, value);
-            const dependency = localTypeScriptConfig(name, value, names);
-            if (dependency && !configNames.has(dependency)) {
-              configNames.add(dependency);
-              queue.push({ path: dependency });
-            }
-          } else if (!/^@?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(value))
-            throw qualityError('unsafe_path', 'unsafe TypeScript dependency config');
-        }
-      if (Array.isArray(config.extends) && !config.extends.length)
-        throw qualityError('configuration', 'invalid TypeScript extends scope');
-      for (const ref of config.references ?? []) await checkedPath(name, ref.path);
-      for (const value of config.compilerOptions?.typeRoots ?? []) await checkedPath(name, value);
-      for (const values of Object.values(config.compilerOptions?.paths ?? {}))
-        for (const value of values) await checkedPath(name, value, true);
-      if (config.compilerOptions?.baseUrl !== undefined) await checkedPath(name, config.compilerOptions.baseUrl);
-    }
-    if (base === 'Cargo.toml') {
-      const doc = documents.get(name);
-      for (const patterns of [doc.workspace?.members, doc.workspace?.exclude]) {
-        if (patterns === undefined) continue;
-        if (!Array.isArray(patterns))
-          throw qualityError('configuration', 'invalid Cargo workspace members or excludes');
-        for (const pattern of patterns) {
-          if (typeof pattern !== 'string' || /[*?[{].*\/\.\.(?:\/|$)/.test(pattern))
-            throw qualityError('unsafe_path', 'unsafe Cargo workspace pattern');
-          await checkedPath(name, pattern, true);
-        }
-      }
-      if (doc.package?.workspace !== undefined) await checkedPath(name, doc.package.workspace);
-      const visit = async value => {
-        if (!object(value)) return;
-        for (const [key, item] of Object.entries(value)) {
-          if (key === 'path') await checkedPath(name, item);
-          else if (object(item)) await visit(item);
-        }
-      };
-      await visit(documents.get(name));
-    }
+    if (configNames.has(name))
+      await validateTsConfigManifest(root, name, names, configNames, queue, documents, checkedPath);
+    if (base === 'Cargo.toml') await validateCargoManifestScope(name, documents, checkedPath);
     if (base.endsWith('.csproj') || /^Directory\.Build\.(?:props|targets)$/.test(base)) {
       const text = await readFile(path.join(root, name), 'utf8');
       if (
@@ -401,11 +403,346 @@ function nativePin(profile, id, config, documents) {
   return configured ?? (exact(manifest) ? manifest : undefined);
 }
 
+const LANGUAGE_TOOLS = {
+  csharp: { format: 'dotnet', lint: 'dotnet', typecheck: 'dotnet' },
+  rust: { format: 'rustfmt', lint: 'cargo', typecheck: 'cargo' },
+  go: { format: 'gofmt', lint: 'go', typecheck: 'go' },
+  typescript: { format: 'oxfmt', lint: 'oxlint', typecheck: 'typescript' },
+  javascript: { format: 'oxfmt', lint: 'oxlint' },
+  css: { format: 'oxfmt', lint: 'stylelint' },
+  html: { format: 'oxfmt', lint: 'html-validate' },
+  php: { format: 'phpcs', lint: 'php', typecheck: 'phpstan' },
+  sql: { format: 'sqlfluff', lint: 'sqlfluff' },
+};
+
+const LANGUAGE_ROOT_PATTERNS = {
+  csharp: /\.csproj$/,
+  rust: /(?:^|\/)Cargo\.toml$/,
+  go: /(?:^|\/)go\.mod$/,
+  php: /(?:^|\/)composer\.json$/,
+  typescript: /(?:^|\/)package\.json$/,
+  javascript: /(?:^|\/)package\.json$/,
+  css: /(?:^|\/)package\.json$/,
+  html: /(?:^|\/)package\.json$/,
+  sql: /(?:^|\/)package\.json$/,
+};
+
+async function collectProjectDocuments(root, names) {
+  const documents = new Map(),
+    frameworks = new Set(),
+    frameworkEvidence = [];
+  const markFramework = (framework, name) => {
+    frameworks.add(framework);
+    frameworkEvidence.push({ framework, root: dir(name) });
+  };
+  for (const name of names) {
+    const base = path.posix.basename(name);
+    if (
+      [
+        'package.json',
+        'package-lock.json',
+        'composer.json',
+        'composer.lock',
+        'global.json',
+        'kodo.config.json',
+      ].includes(base)
+    )
+      documents.set(name, await json(root, name));
+    else if (['Cargo.toml', 'rust-toolchain.toml'].includes(base)) {
+      try {
+        documents.set(name, parseToml(await readFile(path.join(root, name), 'utf8')));
+      } catch {
+        throw qualityError('configuration', `invalid TOML manifest ${name}`);
+      }
+    } else if (base === 'go.mod') {
+      const text = await readFile(path.join(root, name), 'utf8');
+      if (!/^module\s+\S+/m.test(text)) throw qualityError('configuration', 'invalid go.mod manifest');
+      documents.set(name, text);
+    }
+    if (/^(?:next|astro)\.config\.(?:[cm]?js|ts)$/.test(base))
+      markFramework(base.startsWith('next') ? 'next' : 'astro', name);
+    if (name.endsWith('.astro')) markFramework('astro', name);
+    if (base === 'package.json') {
+      const pkg = documents.get(name),
+        deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
+      for (const [key, framework] of [
+        ['react', 'react'],
+        ['next', 'next'],
+        ['astro', 'astro'],
+      ])
+        if (typeof deps[key] === 'string' && deps[key].trim()) markFramework(framework, name);
+    }
+    if (
+      base === 'composer.json' &&
+      Object.keys({ ...documents.get(name)['require'], ...documents.get(name)['require-dev'] }).some(key =>
+        /^(?:wpackagist-|johnpbloch\/wordpress|roots\/wordpress)/.test(key),
+      )
+    )
+      markFramework('wordpress', name);
+    if (
+      name.endsWith('.php') &&
+      /(?:Plugin Name\s*:|Theme Name\s*:|\b(?:add_action|add_filter|register_block_type)\s*\()/i.test(
+        await readFile(path.join(root, name), 'utf8'),
+      )
+    )
+      markFramework('wordpress', name);
+  }
+  for (const [name, doc] of documents)
+    if (name.endsWith('package-lock.json')) {
+      const pkg = documents.get(at(dir(name), 'package.json')),
+        locked = doc.packages?.[''];
+      if (!pkg || ![1, 2, 3].includes(doc.lockfileVersion))
+        throw qualityError('configuration', 'mismatched package lock manifest');
+      if (
+        doc.lockfileVersion >= 2 &&
+        (!object(locked) ||
+          ['dependencies', 'devDependencies', 'optionalDependencies'].some(
+            key =>
+              JSON.stringify(Object.entries(pkg[key] ?? {}).sort()) !==
+              JSON.stringify(Object.entries(locked[key] ?? {}).sort()),
+          ))
+      )
+        throw qualityError('configuration', 'package lock dependencies differ from manifest');
+    }
+  return { documents, frameworks, frameworkEvidence };
+}
+
+function buildLanguageProfiles(projectFiles, frameworkEvidence) {
+  const languageFiles = projectFiles.filter(f => languageOf(f.path));
+  const profiles = [];
+  for (const language of qualityLanguages) {
+    const roots = [
+      ...new Set(projectFiles.filter(f => LANGUAGE_ROOT_PATTERNS[language].test(f.path)).map(f => dir(f.path))),
+    ].sort((a, b) => b.length - a.length || a.localeCompare(b));
+    const grouped = new Map();
+    for (const file of languageFiles.filter(f => languageOf(f.path) === language)) {
+      const owner = roots.find(r => beneath(r, file.path)) ?? '';
+      if (!grouped.has(owner)) grouped.set(owner, []);
+      grouped.get(owner).push(file.path);
+    }
+    for (const [owner, sources] of [...grouped].sort()) {
+      // Include real same-directory manifests/configs/locks, not directory names.
+      const metadata = projectFiles
+        .filter(
+          f =>
+            dir(f.path) === owner &&
+            /(?:\.csproj$|\.slnx?$|(?:^|\/)(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|Cargo\.(?:toml|lock)|rust-toolchain\.toml|go\.(?:mod|sum)|composer\.(?:json|lock)|global\.json|next\.config\.[^/]+|astro\.config\.[^/]+|\.stylelintrc[^/]*|stylelint\.config\.[^/]+|\.htmlvalidate[^/]*|\.sqlfluff|\.editorconfig))/.test(
+              f.path,
+            ),
+        )
+        .map(f => f.path);
+      const ownFrameworks = [
+        ...new Set(
+          frameworkEvidence
+            .filter(
+              e => e.root === owner || (beneath(owner, at(e.root, '_')) && sources.some(name => beneath(e.root, name))),
+            )
+            .map(e => e.framework),
+        ),
+      ].sort();
+      profiles.push({
+        id: `${language}:${owner || '.'}`,
+        language,
+        root: owner,
+        files: sources.sort(),
+        manifests: metadata,
+        frameworks: ownFrameworks,
+      });
+    }
+  }
+  return profiles;
+}
+
+function applyCargoToolchainRules(check, profile, capability, channel, { config, documents, options }) {
+  check.rustcVersion = nativePin(profile, 'rustc', config, documents) ?? null;
+  const unpinnedCargo = !check.version,
+    unpinnedRustc = !check.rustcVersion;
+  if (capability === 'lint') {
+    check.clippyVersion = config.tools.clippy?.version ?? null;
+    if (!check.clippyVersion && exact(channel)) check.toolchain = channel;
+  }
+  const unpinnedClippy = capability === 'lint' && !check.clippyVersion && !exact(channel);
+  if (
+    options.feedback === true &&
+    ['lint', 'typecheck'].includes(capability) &&
+    (unpinnedCargo || unpinnedRustc || unpinnedClippy)
+  ) {
+    if (check.status === 'missing' && check.reason === 'exact_project_tool_pin_required') {
+      check.status = 'applicable';
+      delete check.reason;
+    }
+    if (check.status === 'applicable') {
+      check.unpinnedToolchain = true;
+      check.warnings = ['toolchain_unpinned'];
+    }
+    return check;
+  }
+  if (unpinnedRustc) check = { ...check, status: 'missing', reason: 'exact_rustc_pin_required' };
+  if (unpinnedClippy) check = { ...check, status: 'missing', reason: 'exact_clippy_pin_required' };
+  return check;
+}
+
+function applyRustCheckRules(check, profile, capability, { config, documents, names, workspaceRoots, options }) {
+  check.manifest = at(profile.root, 'Cargo.toml');
+  const pkg = documents.get(check.manifest)?.package;
+  const workspace = workspaceRoots.get(profile.root);
+  const edition =
+    pkg?.edition?.workspace === true
+      ? workspace === undefined
+        ? undefined
+        : documents.get(at(workspace, 'Cargo.toml'))?.workspace?.package?.edition
+      : (pkg?.edition ?? '2015');
+  check.edition = typeof edition === 'string' ? edition : null;
+  if (!pkg || !['2015', '2018', '2021', '2024'].includes(check.edition))
+    check = { ...check, status: 'blocked', reason: 'rust_manifest_and_edition_required' };
+  if (check.tool === 'cargo' && !names.has(at(workspace ?? profile.root, 'Cargo.lock')))
+    check = { ...check, status: 'missing', reason: 'cargo_lock_required' };
+  const channel = inheritedDocument(profile.root, 'rust-toolchain.toml', documents)?.toolchain?.channel;
+  if (check.tool === 'rustfmt' && !check.version && exact(channel)) {
+    check.toolchain = channel;
+    check.version = channel;
+    if (check.reason === 'exact_project_tool_pin_required') {
+      check.status = 'applicable';
+      delete check.reason;
+    }
+  }
+  if (check.tool === 'cargo')
+    return applyCargoToolchainRules(check, profile, capability, channel, { config, documents, options });
+  return check;
+}
+
+function applyBuiltinLanguageRules(check, profile, capability, ctx) {
+  const { config, documents, names, report } = ctx;
+  check.version = managed.get(check.tool)?.version ?? nativePin(profile, check.tool, config, documents) ?? null;
+  if (!check.version) check = { ...check, status: 'missing', reason: 'exact_project_tool_pin_required' };
+  if (profile.language === 'sql') {
+    if (!config.dialect) check = { ...check, status: 'blocked', reason: 'sql_dialect_required' };
+    else if (!qualitySqlDialects.includes(config.dialect))
+      check = { ...check, status: 'unsupported', reason: 'unsupported_sql_dialect' };
+    check.dialect = config.dialect;
+  }
+  if (profile.language === 'csharp') {
+    const manifests = profile.manifests.filter(f => f.endsWith('.csproj'));
+    if (manifests.length !== 1) check = { ...check, status: 'blocked', reason: 'unambiguous_csproj_required' };
+    check.manifest = manifests[0];
+  }
+  if (profile.language === 'rust') check = applyRustCheckRules(check, profile, capability, ctx);
+  if (check.tool === 'go') {
+    check.manifest = at(profile.root, 'go.mod');
+    const manifest = documents.get(check.manifest);
+    check.goModuleMode = names.has(at(profile.root, 'vendor/modules.txt')) ? 'vendor' : 'readonly';
+    if (typeof manifest !== 'string') check = { ...check, status: 'blocked', reason: 'go_module_required' };
+    // MVP supports standalone modules and their prepared vendor only.
+    // Reject all replacement syntax conservatively, including quoted,
+    // absolute and block forms, instead of implementing a Go parser.
+    else if (manifest.includes('=>'))
+      check = { ...check, status: 'unsupported', reason: 'go_replacements_unsupported' };
+    else if (
+      check.goModuleMode !== 'vendor' &&
+      report.files.some(file => file.dependency?.language === 'go' && file.dependency.root === profile.root)
+    )
+      check = { ...check, status: 'unsupported', reason: 'go_prepared_vendor_required' };
+  }
+  if (check.tool === 'typescript') {
+    check.manifest = at(profile.root, 'tsconfig.json');
+    if (!names.has(check.manifest)) check = { ...check, status: 'blocked', reason: 'tsconfig_required' };
+    else {
+      const reason = typeScriptScopeSupport(check.manifest, names, documents);
+      if (reason) check = { ...check, status: 'blocked', reason };
+    }
+  }
+  if (
+    ['typescript', 'cargo'].includes(check.tool) ||
+    (check.tool === 'dotnet' && capability !== 'format') ||
+    (check.tool === 'go' && capability !== 'format')
+  ) {
+    check.files = profile.files;
+    check.scopeReason = [
+      check.scopeReason,
+      'compiler/analyzer dependency graph is project-wide; selected source requires its owning project',
+    ]
+      .filter(Boolean)
+      .join('; ');
+  }
+  if (check.tool === 'stylelint' && !profile.manifests.some(f => /stylelint/.test(f)))
+    check = { ...check, status: 'blocked', reason: 'stylelint_project_config_required' };
+  if (check.tool === 'html-validate' && !profile.manifests.some(f => /htmlvalidate/.test(f)))
+    check = { ...check, status: 'blocked', reason: 'htmlvalidate_project_config_required' };
+  if (check.tool === 'html-validate' && [...names].some(f => path.posix.basename(f) === '.htmlvalidateignore'))
+    check = { ...check, status: 'blocked', reason: 'html_ignore_requires_explicit_project_check' };
+  if (['phpcs', 'phpstan'].includes(check.tool)) {
+    check.phpVersion = nativePin(profile, 'php', config, documents) ?? null;
+    check.entry =
+      config.tools[check.tool]?.path ??
+      `vendor/${{ phpcs: 'squizlabs/php_codesniffer/bin/phpcs', phpstan: 'phpstan/phpstan/phpstan' }[check.tool]}`;
+    if (!check.phpVersion) check = { ...check, status: 'missing', reason: 'exact_php_runtime_pin_required' };
+  }
+  return check;
+}
+
+function appendConfiguredChecks(checks, { config, selected, names, report, metadata, scope, mode }) {
+  for (const entry of config.checks.filter(c => selected.includes(c.capability))) {
+    if (entry.files.filter(f => names.has(f)).length !== entry.files.length)
+      throw qualityError('unsafe_path', 'configured quality check source is missing');
+    const triggers = [
+      ...new Set(
+        report.profiles
+          .filter(p => metadata.widened.has(p.id) && p.files.some(f => entry.files.includes(f)))
+          .flatMap(p => metadata.widened.get(p.id)),
+      ),
+    ];
+    const relevant = scope === null || entry.files.some(f => scope.has(f)) || triggers.length > 0;
+    if (
+      mode === 'quick' &&
+      relevant &&
+      scope &&
+      !triggers.length &&
+      entry.files.some(f => !scope.has(f)) &&
+      !entry.scopeReason
+    )
+      throw qualityError('configuration', 'configured quality check widening requires explicit dependency scopeReason');
+    const check = {
+      id: `configured:${entry.id}`,
+      language: entry.language ?? null,
+      root: '',
+      capability: entry.capability,
+      tool: entry.command,
+      version: entry.version,
+      files: entry.files,
+      status:
+        !config.enabled || !config.capabilities[entry.capability]
+          ? 'disabled'
+          : metadata.blocked.length
+            ? 'blocked'
+            : !relevant && mode === 'quick'
+              ? 'skipped'
+              : 'applicable',
+      scopeReason: triggers.length
+        ? `changed manifest/config/lock metadata activates configured owning-project check: ${triggers.join(', ')}`
+        : (entry.scopeReason ?? (scope === null ? 'unknown changed paths; explicitly configured check' : null)),
+      configured: entry,
+    };
+    if (check.status === 'blocked' && metadata.blocked.length) {
+      check.reason = 'explicit_affected_scope_required';
+      check.scopeReason =
+        'unknown metadata ownership; supply explicit affected source paths: ' + metadata.blocked.join(', ');
+    }
+    checks.push(check);
+    // A configured receipt replaces the neutral placeholder, never a built-in check.
+    for (let i = checks.length - 2; i >= 0; i--)
+      if (
+        checks[i].capability === entry.capability &&
+        checks[i].reason === 'explicit_configured_check_required' &&
+        (!entry.language || checks[i].language === entry.language)
+      )
+        checks.splice(i, 1);
+  }
+}
+
 export class QualityProfileRegistry {
   constructor() {
     this.languages = qualityLanguages;
   }
-  // oxlint-disable-next-line max-lines-per-function -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
   async _discover(project) {
     const requested = path.resolve(project);
     await noLinks(requested);
@@ -413,143 +750,10 @@ export class QualityProfileRegistry {
       files = await qualityInventory(root),
       projectFiles = files.filter(file => !file.dependency),
       names = new Set(projectFiles.map(f => f.path));
-    const documents = new Map(),
-      frameworks = new Set(),
-      frameworkEvidence = [];
-    const markFramework = (framework, name) => {
-      frameworks.add(framework);
-      frameworkEvidence.push({ framework, root: dir(name) });
-    };
-    for (const name of names) {
-      const base = path.posix.basename(name);
-      if (
-        [
-          'package.json',
-          'package-lock.json',
-          'composer.json',
-          'composer.lock',
-          'global.json',
-          'kodo.config.json',
-        ].includes(base)
-      )
-        documents.set(name, await json(root, name));
-      else if (['Cargo.toml', 'rust-toolchain.toml'].includes(base)) {
-        try {
-          documents.set(name, parseToml(await readFile(path.join(root, name), 'utf8')));
-        } catch {
-          throw qualityError('configuration', `invalid TOML manifest ${name}`);
-        }
-      } else if (base === 'go.mod') {
-        const text = await readFile(path.join(root, name), 'utf8');
-        if (!/^module\s+\S+/m.test(text)) throw qualityError('configuration', 'invalid go.mod manifest');
-        documents.set(name, text);
-      }
-      if (/^(?:next|astro)\.config\.(?:[cm]?js|ts)$/.test(base))
-        markFramework(base.startsWith('next') ? 'next' : 'astro', name);
-      if (name.endsWith('.astro')) markFramework('astro', name);
-      if (base === 'package.json') {
-        const pkg = documents.get(name),
-          deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
-        for (const [key, framework] of [
-          ['react', 'react'],
-          ['next', 'next'],
-          ['astro', 'astro'],
-        ])
-          if (typeof deps[key] === 'string' && deps[key].trim()) markFramework(framework, name);
-      }
-      if (
-        base === 'composer.json' &&
-        Object.keys({ ...documents.get(name)['require'], ...documents.get(name)['require-dev'] }).some(key =>
-          /^(?:wpackagist-|johnpbloch\/wordpress|roots\/wordpress)/.test(key),
-        )
-      )
-        markFramework('wordpress', name);
-      if (
-        name.endsWith('.php') &&
-        /(?:Plugin Name\s*:|Theme Name\s*:|\b(?:add_action|add_filter|register_block_type)\s*\()/i.test(
-          await readFile(path.join(root, name), 'utf8'),
-        )
-      )
-        markFramework('wordpress', name);
-    }
-    for (const [name, doc] of documents)
-      if (name.endsWith('package-lock.json')) {
-        const pkg = documents.get(at(dir(name), 'package.json')),
-          locked = doc.packages?.[''];
-        if (!pkg || ![1, 2, 3].includes(doc.lockfileVersion))
-          throw qualityError('configuration', 'mismatched package lock manifest');
-        if (
-          doc.lockfileVersion >= 2 &&
-          (!object(locked) ||
-            ['dependencies', 'devDependencies', 'optionalDependencies'].some(
-              key =>
-                JSON.stringify(Object.entries(pkg[key] ?? {}).sort()) !==
-                JSON.stringify(Object.entries(locked[key] ?? {}).sort()),
-            ))
-        )
-          throw qualityError('configuration', 'package lock dependencies differ from manifest');
-      }
+    const { documents, frameworks, frameworkEvidence } = await collectProjectDocuments(root, names);
     await validateManifestScope(root, projectFiles, documents);
     const config = normalizeQualityConfig(documents.get('kodo.config.json')?.quality);
-    const languageFiles = projectFiles.filter(f => languageOf(f.path));
-    const profiles = [];
-    for (const language of qualityLanguages) {
-      const roots = [
-        ...new Set(
-          projectFiles
-            .filter(f =>
-              ({
-                csharp: /\.csproj$/,
-                rust: /(?:^|\/)Cargo\.toml$/,
-                go: /(?:^|\/)go\.mod$/,
-                php: /(?:^|\/)composer\.json$/,
-                typescript: /(?:^|\/)package\.json$/,
-                javascript: /(?:^|\/)package\.json$/,
-                css: /(?:^|\/)package\.json$/,
-                html: /(?:^|\/)package\.json$/,
-                sql: /(?:^|\/)package\.json$/,
-              })[language].test(f.path),
-            )
-            .map(f => dir(f.path)),
-        ),
-      ].sort((a, b) => b.length - a.length || a.localeCompare(b));
-      const grouped = new Map();
-      for (const file of languageFiles.filter(f => languageOf(f.path) === language)) {
-        const owner = roots.find(r => beneath(r, file.path)) ?? '';
-        if (!grouped.has(owner)) grouped.set(owner, []);
-        grouped.get(owner).push(file.path);
-      }
-      for (const [owner, sources] of [...grouped].sort()) {
-        // Include real same-directory manifests/configs/locks, not directory names.
-        const metadata = projectFiles
-          .filter(
-            f =>
-              dir(f.path) === owner &&
-              /(?:\.csproj$|\.slnx?$|(?:^|\/)(?:package(?:-lock)?\.json|tsconfig[^/]*\.json|Cargo\.(?:toml|lock)|rust-toolchain\.toml|go\.(?:mod|sum)|composer\.(?:json|lock)|global\.json|next\.config\.[^/]+|astro\.config\.[^/]+|\.stylelintrc[^/]*|stylelint\.config\.[^/]+|\.htmlvalidate[^/]*|\.sqlfluff|\.editorconfig))/.test(
-                f.path,
-              ),
-          )
-          .map(f => f.path);
-        const ownFrameworks = [
-          ...new Set(
-            frameworkEvidence
-              .filter(
-                e =>
-                  e.root === owner || (beneath(owner, at(e.root, '_')) && sources.some(name => beneath(e.root, name))),
-              )
-              .map(e => e.framework),
-          ),
-        ].sort();
-        profiles.push({
-          id: `${language}:${owner || '.'}`,
-          language,
-          root: owner,
-          files: sources.sort(),
-          manifests: metadata,
-          frameworks: ownFrameworks,
-        });
-      }
-    }
+    const profiles = buildLanguageProfiles(projectFiles, frameworkEvidence);
     const result = {
       schemaVersion: 1,
       status: profiles.length ? 'applicable' : 'not_applicable',
@@ -571,7 +775,6 @@ export class QualityProfileRegistry {
   async discover(project) {
     return this._discover(project);
   }
-  // oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
   async plan(project, options = {}) {
     const { result: report, documents } = await this.discover(project),
       { config } = report;
@@ -602,6 +805,7 @@ export class QualityProfileRegistry {
     const projectFilePaths = report.files.filter(f => !f.dependency).map(f => f.path);
     const probeAlias = cargoPathAliasProbe(report.project, { materializedOnly: true });
     const workspaceRoots = rustWorkspaceRoots(documents, projectFilePaths, probeAlias);
+    const ruleCtx = { config, documents, names, report, workspaceRoots, options };
     for (const profile of report.profiles)
       for (const capability of selected) {
         const triggers = metadata.widened.get(profile.id);
@@ -638,203 +842,14 @@ export class QualityProfileRegistry {
         else if (['test', 'security', 'architecture', 'release'].includes(capability))
           check = { ...check, status: 'skipped', reason: 'explicit_configured_check_required' };
         else {
-          const tools = {
-            csharp: { format: 'dotnet', lint: 'dotnet', typecheck: 'dotnet' },
-            rust: { format: 'rustfmt', lint: 'cargo', typecheck: 'cargo' },
-            go: { format: 'gofmt', lint: 'go', typecheck: 'go' },
-            typescript: { format: 'oxfmt', lint: 'oxlint', typecheck: 'typescript' },
-            javascript: { format: 'oxfmt', lint: 'oxlint' },
-            css: { format: 'oxfmt', lint: 'stylelint' },
-            html: { format: 'oxfmt', lint: 'html-validate' },
-            php: { format: 'phpcs', lint: 'php', typecheck: 'phpstan' },
-            sql: { format: 'sqlfluff', lint: 'sqlfluff' },
-          };
-          check.tool = tools[profile.language][capability];
-          if (!check.tool) check = { ...check, status: 'not_applicable', reason: 'no_builtin_language_capability' };
-          else {
-            check.version =
-              managed.get(check.tool)?.version ?? nativePin(profile, check.tool, config, documents) ?? null;
-            if (!check.version) check = { ...check, status: 'missing', reason: 'exact_project_tool_pin_required' };
-            if (profile.language === 'sql' && !config.dialect)
-              check = { ...check, status: 'blocked', reason: 'sql_dialect_required' };
-            if (profile.language === 'sql' && config.dialect && !qualitySqlDialects.includes(config.dialect))
-              check = { ...check, status: 'unsupported', reason: 'unsupported_sql_dialect' };
-            if (profile.language === 'sql') check.dialect = config.dialect;
-            if (profile.language === 'csharp') {
-              const manifests = profile.manifests.filter(f => f.endsWith('.csproj'));
-              if (manifests.length !== 1)
-                check = { ...check, status: 'blocked', reason: 'unambiguous_csproj_required' };
-              check.manifest = manifests[0];
-            }
-            if (profile.language === 'rust') {
-              check.manifest = at(profile.root, 'Cargo.toml');
-              const pkg = documents.get(check.manifest)?.package;
-              const workspace = workspaceRoots.get(profile.root);
-              const edition =
-                pkg?.edition?.workspace === true
-                  ? workspace === undefined
-                    ? undefined
-                    : documents.get(at(workspace, 'Cargo.toml'))?.workspace?.package?.edition
-                  : (pkg?.edition ?? '2015');
-              check.edition = typeof edition === 'string' ? edition : null;
-              if (!pkg || !['2015', '2018', '2021', '2024'].includes(check.edition))
-                check = { ...check, status: 'blocked', reason: 'rust_manifest_and_edition_required' };
-              if (check.tool === 'cargo' && !names.has(at(workspace ?? profile.root, 'Cargo.lock')))
-                check = { ...check, status: 'missing', reason: 'cargo_lock_required' };
-              const channel = inheritedDocument(profile.root, 'rust-toolchain.toml', documents)?.toolchain?.channel;
-              if (check.tool === 'rustfmt' && !check.version && exact(channel)) {
-                check.toolchain = channel;
-                check.version = channel;
-                if (check.reason === 'exact_project_tool_pin_required') {
-                  check.status = 'applicable';
-                  delete check.reason;
-                }
-              }
-              if (check.tool === 'cargo') {
-                check.rustcVersion = nativePin(profile, 'rustc', config, documents) ?? null;
-                const unpinnedCargo = !check.version;
-                const unpinnedRustc = !check.rustcVersion;
-                if (capability === 'lint') {
-                  check.clippyVersion = config.tools.clippy?.version ?? null;
-                  if (!check.clippyVersion && exact(channel)) check.toolchain = channel;
-                }
-                const unpinnedClippy = capability === 'lint' && !check.clippyVersion && !exact(channel);
-                const feedbackUnpinned =
-                  options.feedback === true &&
-                  ['lint', 'typecheck'].includes(capability) &&
-                  (unpinnedCargo || unpinnedRustc || unpinnedClippy);
-                if (feedbackUnpinned) {
-                  if (check.status === 'missing' && check.reason === 'exact_project_tool_pin_required') {
-                    check.status = 'applicable';
-                    delete check.reason;
-                  }
-                  if (check.status === 'applicable') {
-                    check.unpinnedToolchain = true;
-                    check.warnings = ['toolchain_unpinned'];
-                  }
-                } else {
-                  if (unpinnedRustc) check = { ...check, status: 'missing', reason: 'exact_rustc_pin_required' };
-                  if (unpinnedClippy) check = { ...check, status: 'missing', reason: 'exact_clippy_pin_required' };
-                }
-              }
-            }
-            if (check.tool === 'go') {
-              check.manifest = at(profile.root, 'go.mod');
-              const manifest = documents.get(check.manifest);
-              check.goModuleMode = names.has(at(profile.root, 'vendor/modules.txt')) ? 'vendor' : 'readonly';
-              if (typeof manifest !== 'string') check = { ...check, status: 'blocked', reason: 'go_module_required' };
-              // MVP supports standalone modules and their prepared vendor only.
-              // Reject all replacement syntax conservatively, including quoted,
-              // absolute and block forms, instead of implementing a Go parser.
-              else if (manifest.includes('=>'))
-                check = { ...check, status: 'unsupported', reason: 'go_replacements_unsupported' };
-              else if (
-                check.goModuleMode !== 'vendor' &&
-                report.files.some(file => file.dependency?.language === 'go' && file.dependency.root === profile.root)
-              )
-                check = { ...check, status: 'unsupported', reason: 'go_prepared_vendor_required' };
-            }
-            if (check.tool === 'typescript') {
-              check.manifest = at(profile.root, 'tsconfig.json');
-              if (!names.has(check.manifest)) check = { ...check, status: 'blocked', reason: 'tsconfig_required' };
-              else {
-                const reason = typeScriptScopeSupport(check.manifest, names, documents);
-                if (reason) check = { ...check, status: 'blocked', reason };
-              }
-            }
-            if (
-              ['typescript', 'cargo'].includes(check.tool) ||
-              (check.tool === 'dotnet' && capability !== 'format') ||
-              (check.tool === 'go' && capability !== 'format')
-            ) {
-              check.files = profile.files;
-              check.scopeReason = [
-                check.scopeReason,
-                'compiler/analyzer dependency graph is project-wide; selected source requires its owning project',
-              ]
-                .filter(Boolean)
-                .join('; ');
-            }
-            if (check.tool === 'stylelint' && !profile.manifests.some(f => /stylelint/.test(f)))
-              check = { ...check, status: 'blocked', reason: 'stylelint_project_config_required' };
-            if (check.tool === 'html-validate' && !profile.manifests.some(f => /htmlvalidate/.test(f)))
-              check = { ...check, status: 'blocked', reason: 'htmlvalidate_project_config_required' };
-            if (
-              check.tool === 'html-validate' &&
-              [...names].some(f => path.posix.basename(f) === '.htmlvalidateignore')
-            )
-              check = { ...check, status: 'blocked', reason: 'html_ignore_requires_explicit_project_check' };
-            if (['phpcs', 'phpstan'].includes(check.tool)) {
-              check.phpVersion = nativePin(profile, 'php', config, documents) ?? null;
-              check.entry =
-                config.tools[check.tool]?.path ??
-                `vendor/${{ phpcs: 'squizlabs/php_codesniffer/bin/phpcs', phpstan: 'phpstan/phpstan/phpstan' }[check.tool]}`;
-              if (!check.phpVersion) check = { ...check, status: 'missing', reason: 'exact_php_runtime_pin_required' };
-            }
-          }
+          check.tool = LANGUAGE_TOOLS[profile.language][capability];
+          check = !check.tool
+            ? { ...check, status: 'not_applicable', reason: 'no_builtin_language_capability' }
+            : applyBuiltinLanguageRules(check, profile, capability, ruleCtx);
         }
         checks.push(check);
       }
-    for (const entry of config.checks.filter(c => selected.includes(c.capability))) {
-      const candidates = entry.files.filter(f => names.has(f));
-      if (candidates.length !== entry.files.length)
-        throw qualityError('unsafe_path', 'configured quality check source is missing');
-      const triggers = [
-        ...new Set(
-          report.profiles
-            .filter(p => metadata.widened.has(p.id) && p.files.some(f => entry.files.includes(f)))
-            .flatMap(p => metadata.widened.get(p.id)),
-        ),
-      ];
-      const relevant = scope === null || entry.files.some(f => scope.has(f)) || triggers.length > 0;
-      if (
-        mode === 'quick' &&
-        relevant &&
-        scope &&
-        !triggers.length &&
-        entry.files.some(f => !scope.has(f)) &&
-        !entry.scopeReason
-      )
-        throw qualityError(
-          'configuration',
-          'configured quality check widening requires explicit dependency scopeReason',
-        );
-      const check = {
-        id: `configured:${entry.id}`,
-        language: entry.language ?? null,
-        root: '',
-        capability: entry.capability,
-        tool: entry.command,
-        version: entry.version,
-        files: entry.files,
-        status:
-          !config.enabled || !config.capabilities[entry.capability]
-            ? 'disabled'
-            : metadata.blocked.length
-              ? 'blocked'
-              : !relevant && mode === 'quick'
-                ? 'skipped'
-                : 'applicable',
-        scopeReason: triggers.length
-          ? `changed manifest/config/lock metadata activates configured owning-project check: ${triggers.join(', ')}`
-          : (entry.scopeReason ?? (scope === null ? 'unknown changed paths; explicitly configured check' : null)),
-        configured: entry,
-      };
-      if (check.status === 'blocked' && metadata.blocked.length) {
-        check.reason = 'explicit_affected_scope_required';
-        check.scopeReason =
-          'unknown metadata ownership; supply explicit affected source paths: ' + metadata.blocked.join(', ');
-      }
-      checks.push(check);
-      // A configured receipt replaces the neutral placeholder, never a built-in check.
-      for (let i = checks.length - 2; i >= 0; i--)
-        if (
-          checks[i].capability === entry.capability &&
-          checks[i].reason === 'explicit_configured_check_required' &&
-          (!entry.language || checks[i].language === entry.language)
-        )
-          checks.splice(i, 1);
-    }
+    appendConfiguredChecks(checks, { config, selected, names, report, metadata, scope, mode });
     const status = checks.some(c => ['missing', 'unsupported', 'blocked'].includes(c.status))
       ? 'blocked'
       : checks.some(c => c.status === 'applicable')

@@ -72,11 +72,35 @@ const synchronous = value => {
  *
  * ports = { contracts: { assertDirectorSafe, normalizeDirectorRecord,
  *                       buildDirectorTaskInput }, knownValues: string[] }
- * All ports are synchronous pure A contracts, explicitly injected so importing
- * the planner never loads absent siblings or introduces default I/O.
  */
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export function planProjectHorizon(input, ports) {
+function indexPlannerTasks(tasks) {
+  const byId = new Map();
+  for (const task of tasks) {
+    if (
+      !task ||
+      typeof task.id !== 'string' ||
+      !task.id ||
+      byId.has(task.id) ||
+      !Array.isArray(task.dependsOn) ||
+      !Number.isSafeInteger(task.estimatedEffort) ||
+      task.estimatedEffort < 1 ||
+      !Number.isInteger(task.priority) ||
+      task.priority < 0 ||
+      task.priority > 100 ||
+      !Number.isInteger(task.userValue) ||
+      task.userValue < 0 ||
+      task.userValue > 5 ||
+      !Number.isInteger(task.risk) ||
+      task.risk < 0 ||
+      task.risk > 5
+    )
+      throw invalid();
+    byId.set(task.id, task);
+  }
+  return byId;
+}
+
+function validatePlannerInput(input, ports) {
   const contracts = ports?.contracts;
   if (
     !Array.isArray(ports?.knownValues) ||
@@ -117,49 +141,12 @@ export function planProjectHorizon(input, ports) {
     snapshot.tasks.length > 1000
   )
     throw invalid();
+  const byId = indexPlannerTasks(snapshot.tasks);
+  return { contracts, options, snapshot, snapshotFailure, byId };
+}
+
+function inspectSnapshotGlobalReasons(snapshot) {
   const { project, tasks } = snapshot;
-  const byId = new Map();
-  for (const task of tasks) {
-    if (
-      !task ||
-      typeof task.id !== 'string' ||
-      !task.id ||
-      byId.has(task.id) ||
-      !Array.isArray(task.dependsOn) ||
-      !Number.isSafeInteger(task.estimatedEffort) ||
-      task.estimatedEffort < 1 ||
-      !Number.isInteger(task.priority) ||
-      task.priority < 0 ||
-      task.priority > 100 ||
-      !Number.isInteger(task.userValue) ||
-      task.userValue < 0 ||
-      task.userValue > 5 ||
-      !Number.isInteger(task.risk) ||
-      task.risk < 0 ||
-      task.risk > 5
-    )
-      throw invalid();
-    byId.set(task.id, task);
-  }
-  const result = {
-    schemaVersion: 1,
-    projectId: project.projectId,
-    revision: snapshot.revision,
-    taskIds: [],
-    blocked: [],
-    order: [],
-    dryRun: true,
-  };
-  const finish = () => {
-    synchronous(contracts.assertDirectorSafe(result, options));
-    return result;
-  };
-  const allBlocked = reasons => {
-    result.order = [...byId.keys()].sort(compareId);
-    result.blocked = result.order.map(taskId => ({ taskId, reasons: [...new Set(reasons)].sort(compareId) }));
-    return finish();
-  };
-  if (snapshotFailure) return allBlocked([snapshotFailure]);
   const globalReasons = [];
   for (const key of sets) {
     const count = snapshot.completeness?.[key];
@@ -194,12 +181,10 @@ export function planProjectHorizon(input, ports) {
   for (const epic of epics.values())
     if (!milestones.has(epic.milestoneId)) globalReasons.push('milestone_missing:' + epic.milestoneId);
   for (const task of tasks) if (!epics.has(task.epicId)) globalReasons.push('epic_missing:' + task.epicId);
-  if (globalReasons.length) return allBlocked(globalReasons);
+  return { globalReasons, milestones, epics };
+}
 
-  // Kahn ordering validates the complete graph before any task is considered.
-  // Iteration is bounded by the complete <=1000-task snapshot, never a query.
-  const graph = dependencyGraph(tasks, byId);
-  if (graph.reasons.length) return allBlocked(graph.reasons);
+function rankPlannerTasks(project, tasks, byId, graph) {
   const { children, topological } = graph;
   const path = new Map(),
     unaccepted = new Map();
@@ -241,10 +226,13 @@ export function planProjectHorizon(input, ports) {
       a.estimatedEffort - b.estimatedEffort ||
       compareId(a.id, b.id),
   );
-  result.order = ranked.map(task => task.id);
-  if (!Array.isArray(input.availability) || input.availability.length > 1000) throw invalid();
+  return { ranked, unaccepted };
+}
+
+function parseAvailabilityMap(rawAvailability, byId) {
+  if (!Array.isArray(rawAvailability) || rawAvailability.length > 1000) throw invalid();
   const availability = new Map();
-  for (const row of input.availability) {
+  for (const row of rawAvailability) {
     if (
       !row ||
       Object.keys(row).sort().join(',') !== 'available,interfacesVerified,reason,taskId' ||
@@ -257,6 +245,105 @@ export function planProjectHorizon(input, ports) {
       throw invalid();
     availability.set(row.taskId, row);
   }
+  return availability;
+}
+
+function taskBlockReasons(task, ctx) {
+  const { project, epics, milestones, unaccepted, attempts, availability, approvals, now, contracts, options } = ctx;
+  const reasons = [];
+  if (project.paused) reasons.push('project_paused');
+  if (!['proposed', 'ready', 'running', 'verifying', 'integrated'].includes(project.status))
+    reasons.push('project_' + project.status);
+  const epic = epics.get(task.epicId),
+    milestone = milestones.get(epic.milestoneId);
+  if (['blocked', 'failed', 'cancelled', 'accepted', 'released'].includes(epic.status))
+    reasons.push('epic_' + epic.status);
+  if (['blocked', 'failed', 'cancelled', 'accepted', 'released'].includes(milestone.status))
+    reasons.push('milestone_' + milestone.status);
+  if (!['proposed', 'ready'].includes(task.status)) reasons.push('task_' + task.status);
+  if (unaccepted.has(task.id)) reasons.push('dependency_not_accepted:' + unaccepted.get(task.id));
+  const attempt = attempts.get(task.id);
+  if (attempt)
+    reasons.push(
+      attempt.taskRevision !== task.revision
+        ? 'attempt_revision_mismatch'
+        : ['blocked', 'failed', 'cancelled'].includes(attempt.status)
+          ? 'retry_required'
+          : 'attempt_exists',
+    );
+  // No required interfaces is valid; availability must still verify that set.
+  if (!Array.isArray(task.interfaceRefs)) reasons.push('interfaces_missing');
+  const row = availability.get(task.id);
+  if (!row) reasons.push('availability_missing');
+  else {
+    if (!row.available) reasons.push('availability:' + (row.reason || 'unavailable'));
+    if (!row.interfacesVerified) reasons.push('interfaces_unverified');
+  }
+  if (task.riskApprovalRequired) {
+    const approval = approvals.get(task.id);
+    if (
+      !approval ||
+      approval.projectId !== project.projectId ||
+      approval.taskRevision !== task.revision ||
+      !timestamp(approval.approvedAt) ||
+      Date.parse(approval.approvedAt) > Date.parse(now) ||
+      !approval.actor?.trim() ||
+      !approval.reason?.trim()
+    )
+      reasons.push('risk_approval_required');
+  }
+  if (reasons.length === 0) {
+    try {
+      const text = synchronous(contracts.buildDirectorTaskInput({ project, task }, options));
+      if (typeof text !== 'string') throw invalid();
+      // Same mandatory 12,000-byte ceiling as task-context; full shared A
+      // projection includes immutable project context, never just Task fields.
+      if (Buffer.byteLength(text, 'utf8') > 12000) reasons.push('split_required');
+    } catch (error) {
+      if (['project_task_too_large', 'task_contract_too_large', 'split_required'].includes(error?.code))
+        reasons.push('split_required');
+      else throw error;
+    }
+  }
+  return reasons;
+}
+
+/**
+ * All ports are synchronous pure A contracts, explicitly injected so importing
+ * the planner never loads absent siblings or introduces default I/O.
+ */
+export function planProjectHorizon(input, ports) {
+  const { contracts, options, snapshot, snapshotFailure, byId } = validatePlannerInput(input, ports);
+  const { project, tasks } = snapshot;
+  const result = {
+    schemaVersion: 1,
+    projectId: project.projectId,
+    revision: snapshot.revision,
+    taskIds: [],
+    blocked: [],
+    order: [],
+    dryRun: true,
+  };
+  const finish = () => {
+    synchronous(contracts.assertDirectorSafe(result, options));
+    return result;
+  };
+  const allBlocked = reasons => {
+    result.order = [...byId.keys()].sort(compareId);
+    result.blocked = result.order.map(taskId => ({ taskId, reasons: [...new Set(reasons)].sort(compareId) }));
+    return finish();
+  };
+  if (snapshotFailure) return allBlocked([snapshotFailure]);
+  const { globalReasons, milestones, epics } = inspectSnapshotGlobalReasons(snapshot);
+  if (globalReasons.length) return allBlocked(globalReasons);
+
+  // Kahn ordering validates the complete graph before any task is considered.
+  // Iteration is bounded by the complete <=1000-task snapshot, never a query.
+  const graph = dependencyGraph(tasks, byId);
+  if (graph.reasons.length) return allBlocked(graph.reasons);
+  const { ranked, unaccepted } = rankPlannerTasks(project, tasks, byId, graph);
+  result.order = ranked.map(task => task.id);
+  const availability = parseAvailabilityMap(input.availability, byId);
   const attempts = new Map();
   for (const attempt of snapshot.currentAttempts) {
     if (!byId.has(attempt.taskId) || attempts.has(attempt.taskId)) return allBlocked(['attempt_set_invalid']);
@@ -267,62 +354,20 @@ export function planProjectHorizon(input, ports) {
     if (approvals.has(approval.taskId)) return allBlocked(['risk_approval_set_invalid']);
     approvals.set(approval.taskId, approval);
   }
+  const ctx = {
+    project,
+    epics,
+    milestones,
+    unaccepted,
+    attempts,
+    availability,
+    approvals,
+    now: input.now,
+    contracts,
+    options,
+  };
   for (const task of ranked) {
-    const reasons = [];
-    if (project.paused) reasons.push('project_paused');
-    if (!['proposed', 'ready', 'running', 'verifying', 'integrated'].includes(project.status))
-      reasons.push('project_' + project.status);
-    const epic = epics.get(task.epicId),
-      milestone = milestones.get(epic.milestoneId);
-    if (['blocked', 'failed', 'cancelled', 'accepted', 'released'].includes(epic.status))
-      reasons.push('epic_' + epic.status);
-    if (['blocked', 'failed', 'cancelled', 'accepted', 'released'].includes(milestone.status))
-      reasons.push('milestone_' + milestone.status);
-    if (!['proposed', 'ready'].includes(task.status)) reasons.push('task_' + task.status);
-    if (unaccepted.has(task.id)) reasons.push('dependency_not_accepted:' + unaccepted.get(task.id));
-    const attempt = attempts.get(task.id);
-    if (attempt)
-      reasons.push(
-        attempt.taskRevision !== task.revision
-          ? 'attempt_revision_mismatch'
-          : ['blocked', 'failed', 'cancelled'].includes(attempt.status)
-            ? 'retry_required'
-            : 'attempt_exists',
-      );
-    // No required interfaces is valid; availability must still verify that set.
-    if (!Array.isArray(task.interfaceRefs)) reasons.push('interfaces_missing');
-    const row = availability.get(task.id);
-    if (!row) reasons.push('availability_missing');
-    else {
-      if (!row.available) reasons.push('availability:' + (row.reason || 'unavailable'));
-      if (!row.interfacesVerified) reasons.push('interfaces_unverified');
-    }
-    if (task.riskApprovalRequired) {
-      const approval = approvals.get(task.id);
-      if (
-        !approval ||
-        approval.projectId !== project.projectId ||
-        approval.taskRevision !== task.revision ||
-        !timestamp(approval.approvedAt) ||
-        Date.parse(approval.approvedAt) > Date.parse(input.now) ||
-        !approval.actor?.trim() ||
-        !approval.reason?.trim()
-      )
-        reasons.push('risk_approval_required');
-    }
-    if (reasons.length === 0) {
-      try {
-        const text = synchronous(contracts.buildDirectorTaskInput({ project, task }, options));
-        if (typeof text !== 'string') throw invalid();
-        // Same mandatory 12,000-byte ceiling as task-context; full shared A
-        // projection includes immutable project context, never just Task fields.
-        if (Buffer.byteLength(text, 'utf8') > 12000) reasons.push('split_required');
-      } catch (error) {
-        if (['project_task_too_large', 'task_contract_too_large', 'split_required'].includes(error?.code))
-          reasons.push('split_required');
-        else throw error;
-      }
-    }
+    const reasons = taskBlockReasons(task, ctx);
     if (reasons.length === 0 && result.taskIds.length < input.limit) result.taskIds.push(task.id);
     else result.blocked.push({ taskId: task.id, reasons: reasons.length ? reasons : ['horizon_limit'] });
   }

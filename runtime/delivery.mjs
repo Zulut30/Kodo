@@ -87,18 +87,7 @@ export async function reconcileDelivery(options) {
   return receipt;
 }
 
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-async function verifyReview(ctx) {
-  const head = (await ctx.command('git', ['rev-parse', 'HEAD'])).trim();
-  if (head !== ctx.run.headSha) throw fail('stale_review', 'Working commit differs from the reviewed run head');
-  const diff = await ctx.command('git', ['diff', '--binary', `${ctx.run.baseSha}...${head}`]);
-  // The hash is of canonical git diff bytes without trailing CR/LF, matching command().
-  const diffHash = sha256(diff);
-  if (ctx.review?.passed !== true || ctx.review.headSha !== head || ctx.review.diffHash !== diffHash)
-    throw fail('stale_review', 'A passing review bound to this exact head and diff is required');
-  const uiConfig = ctx.config.uiVerification ?? ctx.run.config?.uiVerification;
-  const securityConfig = ctx.config.security ?? ctx.run.config?.security;
-  const architectureConfig = ctx.config.architecture ?? ctx.run.config?.architecture;
+async function verifyGateConfigs(ctx, head, { uiConfig, securityConfig, architectureConfig }) {
   if (ctx.run.config?.uiVerification?.enabled && uiConfigHash(uiConfig) !== uiConfigHash(ctx.run.config.uiVerification))
     throw fail('stale_ui_verification', 'Delivery configuration differs from the verified run UI configuration');
   if (
@@ -119,6 +108,9 @@ async function verifyReview(ctx) {
       throw fail('dirty_worktree', 'Delivery requires a clean checked worktree');
     if (ctx.run.checks?.headSha !== head) throw fail('stale_checks', 'Local checks must match the delivered head');
   }
+}
+
+async function verifyGateReceipts(ctx, head, { uiConfig, securityConfig, architectureConfig }) {
   if (uiConfig?.enabled && !isCurrentUIReceipt(ctx.run.uiVerification, { headSha: head, config: uiConfig }))
     throw fail('stale_ui_verification', 'Current UI verification evidence is required for delivery');
   if (
@@ -142,6 +134,23 @@ async function verifyReview(ctx) {
     )
       throw fail('stale_architecture_checks', 'Current architecture evidence is required for delivery');
   }
+}
+
+async function verifyReview(ctx) {
+  const head = (await ctx.command('git', ['rev-parse', 'HEAD'])).trim();
+  if (head !== ctx.run.headSha) throw fail('stale_review', 'Working commit differs from the reviewed run head');
+  const diff = await ctx.command('git', ['diff', '--binary', `${ctx.run.baseSha}...${head}`]);
+  // The hash is of canonical git diff bytes without trailing CR/LF, matching command().
+  const diffHash = sha256(diff);
+  if (ctx.review?.passed !== true || ctx.review.headSha !== head || ctx.review.diffHash !== diffHash)
+    throw fail('stale_review', 'A passing review bound to this exact head and diff is required');
+  const gates = {
+    uiConfig: ctx.config.uiVerification ?? ctx.run.config?.uiVerification,
+    securityConfig: ctx.config.security ?? ctx.run.config?.security,
+    architectureConfig: ctx.config.architecture ?? ctx.run.config?.architecture,
+  };
+  await verifyGateConfigs(ctx, head, gates);
+  await verifyGateReceipts(ctx, head, gates);
   return { head, diffHash };
 }
 
@@ -192,7 +201,131 @@ async function awaitChecks(ctx, number, expectedHead, names) {
   }
 }
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
+async function findOrCreatePr(ctx, head, diffHash) {
+  const matches = parse(
+    await ctx.command('gh', [
+      'pr',
+      'list',
+      '--repo',
+      ctx.repository,
+      '--head',
+      ctx.run.branch,
+      '--state',
+      'all',
+      '--json',
+      'number,url,state',
+    ]),
+    'gh pr list',
+  );
+  if (matches.length > 1) throw fail('ambiguous_pr', 'More than one PR matches the run branch');
+  if (matches[0]) return { pr: matches[0], existed: true };
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'kodo-pr-'));
+  const ownership = await lstat(directory);
+  let primaryError;
+  try {
+    const filename = path.join(directory, 'body.md');
+    await writeFile(
+      filename,
+      `${ctx.run.task}\n\nImplemented and checked by Kodo.\n\n- Run: \`${ctx.run.id}\`\n- Reviewed head: \`${head}\`\n- Diff SHA-256: \`${diffHash}\`\n\n<!-- kodo-run:${ctx.run.id} -->\n`,
+    );
+    await operationIntent(ctx, 'pr', { head });
+    const url = await ctx.command('gh', [
+      'pr',
+      'create',
+      '--repo',
+      ctx.repository,
+      '--base',
+      ctx.baseBranch,
+      '--head',
+      ctx.run.branch,
+      '--title',
+      ctx.run.task.replace(/[\r\n]+/g, ' ').slice(0, 180),
+      '--body-file',
+      filename,
+    ]);
+    const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]);
+    if (!number) throw fail('invalid_output', 'GitHub did not return a PR URL');
+    return { pr: { number, url, state: 'OPEN' }, existed: false };
+  } catch (error) {
+    primaryError = error;
+    throw error;
+  } finally {
+    await cleanupDelivery(ctx, primaryError, [() => safeRemove(directory, 'kodo-pr-', ownership)]);
+  }
+}
+
+async function verifyReleaseVersionBeforeMerge(ctx, currentBase) {
+  if (!ctx.config.delivery?.release) return;
+  const manifest = parse(await readFile(path.join(ctx.cwd, 'package.json'), 'utf8'), 'reviewed release manifest');
+  const targetManifest = parse(
+    await ctx.command('git', ['show', `${currentBase}:package.json`]),
+    'target release manifest',
+  );
+  const assigned = ctx.run.releaseAssignment;
+  const latest = (await publishedReleases(ctx)).at(-1);
+  if (
+    !assigned?.prepared ||
+    assigned.version !== manifest.version ||
+    compareVersion(assigned.version, targetManifest.version) <= 0 ||
+    (latest && compareVersion(assigned.version, latest.tagName.replace(/^v/, '')) <= 0)
+  ) {
+    throw fail(
+      'stale_base',
+      'Release version assignment is stale; prepare, commit, test and review a fresh version before merging',
+      { latestVersion: latest?.tagName, targetVersion: targetManifest.version },
+    );
+  }
+}
+
+function anyGateEnabled(ctx) {
+  return Boolean(
+    ctx.config.uiVerification?.enabled ||
+    ctx.config.security?.enabled ||
+    ctx.config.architecture?.enabled ||
+    ctx.run.config?.uiVerification?.enabled ||
+    ctx.run.config?.security?.enabled ||
+    ctx.run.config?.architecture?.enabled,
+  );
+}
+
+async function mergePullRequest(ctx, pr, saved, head) {
+  return await ctx.irreversible(async () => {
+    let mergeError;
+    await operationIntent(ctx, 'merge', { pr: pr.number, head });
+    try {
+      await ctx.command(
+        'gh',
+        ['pr', 'merge', String(pr.number), '--repo', ctx.repository, '--squash', '--match-head-commit', head],
+        { ignoreAbort: true },
+      );
+    } catch (error) {
+      mergeError = error;
+    }
+    const merged = await getPr(ctx, pr.number);
+    if (merged.state !== 'MERGED' || !merged.mergeCommit?.oid) {
+      // Only a command that exited with an error, with an unmerged PR, refutes the merge. A command
+      // that returned while the PR is still open (a merge queue), a merged PR without its
+      // commit yet, or a command stopped by a local timeout after the request left, is not
+      // refuted: no outcome is written and the operation stays uncertain.
+      if (mergeError?.code === 'command_failed' && merged.state !== 'MERGED')
+        await operationOutcome(ctx, 'merge', 'absent', { pr: pr.number, head });
+      if ((await fetchBase(ctx)) !== ctx.run.baseSha)
+        throw fail('stale_base', 'Target branch changed while merging; synchronize and retry');
+      if (mergeError) throw mergeError;
+      throw fail('merge_pending', 'PR has not been confirmed merged');
+    }
+    const receipt = mergedReceipt(ctx, merged, saved, saved.reviewedHead || head);
+    await ctx.save({ delivery: receipt });
+    await ctx.event('delivery.merged', { pr: receipt.pr, mergeCommit: receipt.mergeCommit });
+    // A command error followed by a confirmed merge is an uncertain effect resolved by read-back.
+    await operationOutcome(ctx, 'merge', mergeError ? 'reconciled' : 'confirmed', {
+      pr: receipt.pr.number,
+      mergeCommit: receipt.mergeCommit,
+    });
+    return receipt;
+  });
+}
+
 export async function deliver(options) {
   const ctx = context(options);
   validateRepository(ctx.repository, ctx.baseBranch);
@@ -212,64 +345,13 @@ export async function deliver(options) {
       { baseSha: initialBase },
     );
   await ctx.command('git', ['push', '--set-upstream', 'origin', ctx.run.branch]);
-  const matches = parse(
-    await ctx.command('gh', [
-      'pr',
-      'list',
-      '--repo',
-      ctx.repository,
-      '--head',
-      ctx.run.branch,
-      '--state',
-      'all',
-      '--json',
-      'number,url,state',
-    ]),
-    'gh pr list',
-  );
-  if (matches.length > 1) throw fail('ambiguous_pr', 'More than one PR matches the run branch');
-  let pr = matches[0];
-  if (!pr) {
-    const directory = await mkdtemp(path.join(os.tmpdir(), 'kodo-pr-'));
-    const ownership = await lstat(directory);
-    let primaryError;
-    try {
-      const filename = path.join(directory, 'body.md');
-      await writeFile(
-        filename,
-        `${ctx.run.task}\n\nImplemented and checked by Kodo.\n\n- Run: \`${ctx.run.id}\`\n- Reviewed head: \`${head}\`\n- Diff SHA-256: \`${diffHash}\`\n\n<!-- kodo-run:${ctx.run.id} -->\n`,
-      );
-      await operationIntent(ctx, 'pr', { head });
-      const url = await ctx.command('gh', [
-        'pr',
-        'create',
-        '--repo',
-        ctx.repository,
-        '--base',
-        ctx.baseBranch,
-        '--head',
-        ctx.run.branch,
-        '--title',
-        ctx.run.task.replace(/[\r\n]+/g, ' ').slice(0, 180),
-        '--body-file',
-        filename,
-      ]);
-      const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]);
-      if (!number) throw fail('invalid_output', 'GitHub did not return a PR URL');
-      pr = { number, url, state: 'OPEN' };
-    } catch (error) {
-      primaryError = error;
-      throw error;
-    } finally {
-      await cleanupDelivery(ctx, primaryError, [() => safeRemove(directory, 'kodo-pr-', ownership)]);
-    }
-  }
+  const { pr, existed } = await findOrCreatePr(ctx, head, diffHash);
   if (pr.state === 'CLOSED') throw fail('pr_closed', 'The run PR was closed without merge');
   saved = { ...saved, pr: { number: pr.number, url: pr.url }, reviewedHead: head, diffHash };
   await ctx.save({ delivery: saved });
   await ctx.event('delivery.pr_created', { pr: saved.pr });
-  // `matches[0]` means the PR was found by listing the branch, not created by this call.
-  await operationOutcome(ctx, 'pr', matches[0] ? 'reconciled' : 'confirmed', { pr: pr.number, head });
+  // `existed` means the PR was found by listing the branch, not created by this call.
+  await operationOutcome(ctx, 'pr', existed ? 'reconciled' : 'confirmed', { pr: pr.number, head });
   if (pr.state === 'MERGED') {
     const merged = await getPr(ctx, pr.number);
     const receipt = mergedReceipt(ctx, merged, saved, saved.reviewedHead || head);
@@ -301,73 +383,11 @@ export async function deliver(options) {
         baseSha: currentBase,
       });
     await awaitChecks(ctx, pr.number, head, required);
-    if (ctx.config.delivery?.release) {
-      const manifest = parse(await readFile(path.join(ctx.cwd, 'package.json'), 'utf8'), 'reviewed release manifest');
-      const targetManifest = parse(
-        await ctx.command('git', ['show', `${currentBase}:package.json`]),
-        'target release manifest',
-      );
-      const assigned = ctx.run.releaseAssignment;
-      const latest = (await publishedReleases(ctx)).at(-1);
-      if (
-        !assigned?.prepared ||
-        assigned.version !== manifest.version ||
-        compareVersion(assigned.version, targetManifest.version) <= 0 ||
-        (latest && compareVersion(assigned.version, latest.tagName.replace(/^v/, '')) <= 0)
-      ) {
-        throw fail(
-          'stale_base',
-          'Release version assignment is stale; prepare, commit, test and review a fresh version before merging',
-          { latestVersion: latest?.tagName, targetVersion: targetManifest.version },
-        );
-      }
-    }
+    await verifyReleaseVersionBeforeMerge(ctx, currentBase);
     // CI/queue waits are outside our private evidence boundary; re-read the
     // configured gate evidence immediately before the irreversible merge.
-    if (
-      ctx.config.uiVerification?.enabled ||
-      ctx.config.security?.enabled ||
-      ctx.config.architecture?.enabled ||
-      ctx.run.config?.uiVerification?.enabled ||
-      ctx.run.config?.security?.enabled ||
-      ctx.run.config?.architecture?.enabled
-    )
-      await verifyReview(ctx);
-    return await ctx.irreversible(async () => {
-      let mergeError;
-      await operationIntent(ctx, 'merge', { pr: pr.number, head });
-      try {
-        await ctx.command(
-          'gh',
-          ['pr', 'merge', String(pr.number), '--repo', ctx.repository, '--squash', '--match-head-commit', head],
-          { ignoreAbort: true },
-        );
-      } catch (error) {
-        mergeError = error;
-      }
-      const merged = await getPr(ctx, pr.number);
-      if (merged.state !== 'MERGED' || !merged.mergeCommit?.oid) {
-        // Only a command that exited with an error, with an unmerged PR, refutes the merge. A command
-        // that returned while the PR is still open (a merge queue), a merged PR without its
-        // commit yet, or a command stopped by a local timeout after the request left, is not
-        // refuted: no outcome is written and the operation stays uncertain.
-        if (mergeError?.code === 'command_failed' && merged.state !== 'MERGED')
-          await operationOutcome(ctx, 'merge', 'absent', { pr: pr.number, head });
-        if ((await fetchBase(ctx)) !== ctx.run.baseSha)
-          throw fail('stale_base', 'Target branch changed while merging; synchronize and retry');
-        if (mergeError) throw mergeError;
-        throw fail('merge_pending', 'PR has not been confirmed merged');
-      }
-      const receipt = mergedReceipt(ctx, merged, saved, saved.reviewedHead || head);
-      await ctx.save({ delivery: receipt });
-      await ctx.event('delivery.merged', { pr: receipt.pr, mergeCommit: receipt.mergeCommit });
-      // A command error followed by a confirmed merge is an uncertain effect resolved by read-back.
-      await operationOutcome(ctx, 'merge', mergeError ? 'reconciled' : 'confirmed', {
-        pr: receipt.pr.number,
-        mergeCommit: receipt.mergeCommit,
-      });
-      return receipt;
-    });
+    if (anyGateEnabled(ctx)) await verifyReview(ctx);
+    return await mergePullRequest(ctx, pr, saved, head);
   } finally {
     try {
       if (publicationLease) await releaseOwnedLease(ctx, publicationLease);

@@ -271,16 +271,7 @@ export function assertProjectReopen(input) {
   if (s.tasks.length + a.tasks.length > MAX_ITEMS || s.epics.length + a.epics.length > MAX_ITEMS) fail('project_limit');
 }
 
-/** Structural lifecycle checks are NOT trusted evidence authorization. Store
- * additionally invokes the coordinator's authorizer for every forward edge. */
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export function assertProjectTransition(input) {
-  // This API has no credential options; external callers guard the full command
-  // with their known values before invoking structural transition validation.
-  assertDirectorSafe(input, { knownValues: [] });
-  const v = object(input, { record: plain, to: member([...states, 'reserved']), snapshot, evidence: refs, mappings });
-  const s = v.snapshot,
-    raw = v.record;
+function resolveTransitionRecord(s, raw) {
   let kind, current;
   if (raw.projectId !== s.project.projectId) fail('project_identity');
   if (Object.hasOwn(raw, 'projectKey')) {
@@ -301,6 +292,10 @@ export function assertProjectTransition(input) {
   }
   const r = normalize[kind](raw);
   if (!current || JSON.stringify(r) !== JSON.stringify(current)) fail('project_revision');
+  return { kind, r };
+}
+
+function assertValidTransitionEdge(kind, r, to) {
   const next = {
     proposed: 'ready',
     ready: 'running',
@@ -311,36 +306,17 @@ export function assertProjectTransition(input) {
     accepted: 'released',
   };
   const exceptional = ['blocked', 'failed', 'cancelled'];
-  if (r.status === v.to || r.status === 'released' || (r.status === 'accepted' && v.to !== 'released'))
+  if (r.status === to || r.status === 'released' || (r.status === 'accepted' && to !== 'released'))
     fail('project_transition');
   if (
-    next[r.status] !== v.to &&
-    !(exceptional.includes(v.to) && !['accepted', 'released', 'cancelled'].includes(r.status)) &&
-    !(exceptional.includes(r.status) && r.status !== 'cancelled' && v.to === (kind === 'attempt' ? 'running' : 'ready'))
+    next[r.status] !== to &&
+    !(exceptional.includes(to) && !['accepted', 'released', 'cancelled'].includes(r.status)) &&
+    !(exceptional.includes(r.status) && r.status !== 'cancelled' && to === (kind === 'attempt' ? 'running' : 'ready'))
   )
     fail('project_transition');
-  if (
-    ['ready', 'running', 'verifying', 'integrated', 'accepted', 'released'].includes(v.to) &&
-    (s.project.paused || ['cancelled', 'failed'].includes(s.project.status))
-  )
-    fail('project_control');
-  const t = kind === 'task' ? r : kind === 'attempt' ? s.tasks.find(t => t.id === r.taskId) : null;
-  if (['ready', 'running', 'verifying', 'integrated', 'accepted', 'released'].includes(v.to)) {
-    if (Object.values(s.completeness).some(c => !c.complete)) fail('project_completeness');
-    if (kind === 'attempt' && (!t || r.taskRevision !== t.revision)) fail('project_revision');
-  }
-  const ownCriteria = kind === 'project' ? r.definitionOfDone : kind === 'attempt' ? t?.acceptance || [] : r.acceptance;
-  mapped({ evidence: [...r.evidence, ...v.evidence], mappings: v.mappings }, ownCriteria);
-  if (['ready', 'running'].includes(v.to) && t) {
-    if (
-      !s.completeness.tasks.complete ||
-      t.dependsOn.some(id => !s.tasks.some(d => d.id === id && dependencySatisfied(s.project, d.status)))
-    )
-      fail('project_dependency');
-    if (t.riskApprovalRequired && !s.riskApprovals.some(a => a.taskId === t.id && a.taskRevision === t.revision))
-      fail('project_risk');
-  }
-  if (!['accepted', 'released'].includes(v.to)) return;
+}
+
+function assertSettledTransitionProofs(s, kind, r, v, ownCriteria) {
   if (Object.values(s.completeness).some(c => !c.complete)) fail('project_completeness');
   const milestoneEpics = kind === 'milestone' ? s.epics.filter(e => e.milestoneId === r.id) : [];
   const children =
@@ -366,5 +342,40 @@ export function assertProjectTransition(input) {
       )
         fail('project_mapping');
     }
-  if (v.to === 'released' && ![...evidence.values()].some(r => r.kind === 'release')) fail('project_evidence');
+  if (v.to === 'released' && ![...evidence.values()].some(ref => ref.kind === 'release')) fail('project_evidence');
+}
+
+/** Structural lifecycle checks are NOT trusted evidence authorization. Store
+ * additionally invokes the coordinator's authorizer for every forward edge. */
+export function assertProjectTransition(input) {
+  // This API has no credential options; external callers guard the full command
+  // with their known values before invoking structural transition validation.
+  assertDirectorSafe(input, { knownValues: [] });
+  const v = object(input, { record: plain, to: member([...states, 'reserved']), snapshot, evidence: refs, mappings });
+  const s = v.snapshot;
+  const { kind, r } = resolveTransitionRecord(s, v.record);
+  assertValidTransitionEdge(kind, r, v.to);
+  if (
+    ['ready', 'running', 'verifying', 'integrated', 'accepted', 'released'].includes(v.to) &&
+    (s.project.paused || ['cancelled', 'failed'].includes(s.project.status))
+  )
+    fail('project_control');
+  const t = kind === 'task' ? r : kind === 'attempt' ? s.tasks.find(item => item.id === r.taskId) : null;
+  if (['ready', 'running', 'verifying', 'integrated', 'accepted', 'released'].includes(v.to)) {
+    if (Object.values(s.completeness).some(c => !c.complete)) fail('project_completeness');
+    if (kind === 'attempt' && (!t || r.taskRevision !== t.revision)) fail('project_revision');
+  }
+  const ownCriteria = kind === 'project' ? r.definitionOfDone : kind === 'attempt' ? t?.acceptance || [] : r.acceptance;
+  mapped({ evidence: [...r.evidence, ...v.evidence], mappings: v.mappings }, ownCriteria);
+  if (['ready', 'running'].includes(v.to) && t) {
+    if (
+      !s.completeness.tasks.complete ||
+      t.dependsOn.some(id => !s.tasks.some(d => d.id === id && dependencySatisfied(s.project, d.status)))
+    )
+      fail('project_dependency');
+    if (t.riskApprovalRequired && !s.riskApprovals.some(a => a.taskId === t.id && a.taskRevision === t.revision))
+      fail('project_risk');
+  }
+  if (!['accepted', 'released'].includes(v.to)) return;
+  assertSettledTransitionProofs(s, kind, r, v, ownCriteria);
 }
