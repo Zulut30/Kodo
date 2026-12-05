@@ -324,4 +324,129 @@ test('UTF-8 and C-quoted diff headers match owned metadata paths accurately', as
   assert.equal(captured.truncated, false);
   assert.deepEqual(captured.omittedFiles, []);
   assert.match(captured.diff, /-before\n\+after\n$/);
+
+  // Deeply nested C-quoted UTF-8 path whose header exceeds 4096 chars.
+  const deepName = `${'文件/'.repeat(95)}package.json`;
+  const deepHash = gitBlob(root, 'v1\n');
+  const deepHeadHash = gitBlob(root, 'v2\n');
+  git(root, 'update-index', '--add', '--cacheinfo', `100644,${deepHash},${deepName}`);
+  git(root, 'commit', '-m', 'deep utf8 base');
+  const specialBase = git(root, 'rev-parse', 'HEAD').trim();
+  git(root, 'update-index', '--cacheinfo', `100644,${deepHeadHash},${deepName}`);
+  git(root, 'commit', '-m', 'deep utf8 head');
+  const specialHead = git(root, 'rev-parse', 'HEAD').trim();
+
+  const deepCaptured = await retryDiff({ project: root, baseSha: specialBase }, ['**/*.json'], specialHead, {});
+  assert.equal(deepCaptured.truncated, false);
+  assert.deepEqual(deepCaptured.omittedFiles, []);
+  assert.match(deepCaptured.diff, /-v1\n\+v2\n/);
+
+  // C-quoted header with raw 4-byte UTF-8 emoji (`core.quotePath=false` when another char forces quoting).
+  const quotePath = 'emoji🌲"/package.json';
+  const unquotedEmojiStream =
+    `:100644 100644 ${deepHash} ${deepHeadHash} M\0${quotePath}\x00` +
+    `1\t1\t${quotePath}\0\0` +
+    'diff --git "a/emoji🌲\\"/package.json" "b/emoji🌲\\"/package.json"\n' +
+    `index ${deepHash.slice(0, 7)}..${deepHeadHash.slice(0, 7)} 100644\n` +
+    '--- "a/emoji🌲\\"/package.json"\n' +
+    '+++ "b/emoji🌲\\"/package.json"\n' +
+    '@@ -1 +1 @@\n-v1\n+v2\n';
+  const emojiRes = await retryDiff(
+    { project: root, baseSha: specialBase },
+    ['**/*.json'],
+    specialHead,
+    {},
+    async (_cmd, _args, options) => {
+      options.consumeStdout(unquotedEmojiStream);
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  );
+  assert.equal(emojiRes.truncated, false);
+  assert.deepEqual(emojiRes.omittedFiles, []);
+  assert.match(emojiRes.diff, /-v1\n\+v2\n$/);
+});
+
+test('diff.noprefix, diff.suppressBlankEmpty, missing --- header, and missing no-newline marker are handled safely', async t => {
+  const { root } = await repository(t);
+  await writeFile(path.join(root, 'lines.txt'), 'first\n\nmiddle\n\nlast\n');
+  git(root, 'add', '--all');
+  git(root, 'commit', '-m', 'blank context base');
+  const baseSha = git(root, 'rev-parse', 'HEAD').trim();
+  await writeFile(path.join(root, 'lines.txt'), 'first\n\nchanged\n\nlast\n');
+  await writeFile(path.join(root, 'no-lf.txt'), 'no trailing newline');
+  git(root, 'add', '--all');
+  git(root, 'commit', '-m', 'blank context and no-lf head');
+  const head = git(root, 'rev-parse', 'HEAD').trim();
+
+  // Real Git config with diff.noprefix=true and diff.suppressBlankEmpty=true works end-to-end.
+  git(root, 'config', 'diff.noprefix', 'true');
+  git(root, 'config', 'diff.suppressBlankEmpty', 'true');
+  const viaConfig = await retryDiff({ project: root, baseSha }, ['lines.txt', 'no-lf.txt'], head, {});
+  assert.equal(viaConfig.truncated, false);
+  assert.deepEqual(viaConfig.omittedFiles, []);
+  assert.match(viaConfig.diff, /\+changed\n/);
+  assert.match(viaConfig.diff, /\\ No newline at end of file\n$/);
+
+  // Synthetic streams that actually carry noprefix headers and suppressed empty context lines are also accepted.
+  const rawNoprefix = git(
+    root,
+    '-c',
+    'diff.noprefix=true',
+    '-c',
+    'diff.suppressBlankEmpty=true',
+    'diff',
+    '--no-color',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--raw',
+    '--numstat',
+    '-z',
+    '--patch',
+    baseSha,
+    head,
+    '--',
+    'lines.txt',
+  );
+  assert.match(rawNoprefix, /\0\0diff --git lines\.txt lines\.txt\n/);
+  const acceptedStream = await retryDiff({ project: root, baseSha }, ['lines.txt'], head, {}, async (_c, _a, opts) => {
+    opts.consumeStdout(rawNoprefix);
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.equal(acceptedStream.truncated, false);
+  assert.match(acceptedStream.diff, /\+changed\n/);
+
+  // Removing `---` header while keeping `+++`, hunk and numstat fails closed.
+  const missingMinus = rawNoprefix.replace(/^--- lines\.txt\n/m, '');
+  const rejectedMinus = await retryDiff({ project: root, baseSha }, ['lines.txt'], head, {}, async (_c, _a, opts) => {
+    opts.consumeStdout(missingMinus);
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(rejectedMinus, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Removing the trailing `\ No newline at end of file` line from an added file fails closed via blob-hash mismatch.
+  const noLfRaw = git(
+    root,
+    'diff',
+    '--no-color',
+    '--no-renames',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--no-abbrev',
+    '--raw',
+    '--numstat',
+    '-z',
+    '--patch',
+    baseSha,
+    head,
+    '--',
+    'no-lf.txt',
+  );
+  const droppedNoNewline = noLfRaw.replace(/\\ No newline at end of file\n$/, '');
+  assert.notEqual(droppedNoNewline, noLfRaw);
+  const rejectedNoLf = await retryDiff({ project: root, baseSha }, ['no-lf.txt'], head, {}, async (_c, _a, opts) => {
+    opts.consumeStdout(droppedNoNewline);
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(rejectedNoLf, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 });
