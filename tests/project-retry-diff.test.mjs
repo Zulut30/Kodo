@@ -180,9 +180,14 @@ test('Mixed binary, empty, and reverse typechanges stay aligned with following o
 
 test('Corrupt raw metadata header fails closed as git_diff_failed without partial diff', async t => {
   const { root, baseSha, head } = await repository(t);
+  const hA = 'a'.repeat(40),
+    hB = 'b'.repeat(40),
+    hC = 'c'.repeat(40),
+    hD = 'd'.repeat(40),
+    h0 = '0'.repeat(40);
   const mismatched = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
     options.consumeStdout(
-      ':100644 100644 aaaaaaa bbbbbbb M\0other.txt\x001\t0\ta.txt\0\0diff --git a/a.txt b/a.txt\n+x\n',
+      `:100644 100644 ${hA} ${hB} M\0other.txt\x001\t0\ta.txt\0\0diff --git a/a.txt b/a.txt\nindex aaaaaaa..bbbbbbb 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n`,
     );
     return { stdout: '', stderr: '', code: 0 };
   });
@@ -196,8 +201,8 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     {},
     async (_cmd, _args, options) => {
       options.consumeStdout(
-        ':120000 100644 aaaaaaa bbbbbbb Z\0link.txt\0' +
-          ':100644 100644 ccccccc ddddddd M\0next.txt\x00' +
+        `:120000 100644 ${hA} ${hB} Z\0link.txt\0` +
+          `:100644 100644 ${hC} ${hD} M\0next.txt\x00` +
           '1\t1\tlink.txt\x001\t1\tnext.txt\0\0' +
           'diff --git a/link.txt b/link.txt\ndeleted file mode 120000\n-target.txt\n' +
           'diff --git a/link.txt b/link.txt\nnew file mode 100644\n+secret-link\n' +
@@ -215,7 +220,7 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     head,
     {},
     async (_cmd, _args, options) => {
-      options.consumeStdout(':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt');
+      options.consumeStdout(`:100644 100644 ${hA} ${hB} M\0a.txt\x001\t0\ta.txt`);
       return { stdout: '', stderr: '', code: 0 };
     },
   );
@@ -229,8 +234,8 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     {},
     async (_cmd, _args, options) => {
       options.consumeStdout(
-        ':120000 100644 aaaaaaa bbbbbbb T\0link.txt\x001\t1\tlink.txt\0\0' +
-          'diff --git a/link.txt b/link.txt\ndeleted file mode 120000\n-target.txt\n',
+        `:120000 100644 ${hA} ${hB} T\0link.txt\x001\t1\tlink.txt\0\0` +
+          'diff --git a/link.txt b/link.txt\ndeleted file mode 120000\nindex aaaaaaa..0000000\n--- a/link.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-target.txt\n',
       );
       return { stdout: '', stderr: '', code: 0 };
     },
@@ -240,16 +245,16 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
   // Extra unexpected patch section or missing body after valid metadata must fail closed.
   const extraSection = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
     options.consumeStdout(
-      ':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt\0\0' +
-        'diff --git a/a.txt b/a.txt\n+x\n' +
-        'diff --git a/extra.txt b/extra.txt\n+y\n',
+      `:100644 100644 ${hA} ${hB} M\0a.txt\x001\t0\ta.txt\0\0` +
+        'diff --git a/a.txt b/a.txt\nindex aaaaaaa..bbbbbbb 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -0,0 +1 @@\n+x\n' +
+        'diff --git a/extra.txt b/extra.txt\nindex ccccccc..ddddddd 100644\n--- a/extra.txt\n+++ b/extra.txt\n@@ -0,0 +1 @@\n+y\n',
     );
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(extraSection, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 
   const missingBody = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
-    options.consumeStdout(':100644 100644 aaaaaaa bbbbbbb M\0a.txt\x001\t0\ta.txt\0\0');
+    options.consumeStdout(`:100644 100644 ${hA} ${hB} M\0a.txt\x001\t0\ta.txt\0\0`);
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(missingBody, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
@@ -262,6 +267,7 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     '--no-renames',
     '--no-ext-diff',
     '--no-textconv',
+    '--no-abbrev',
     '--raw',
     '--numstat',
     '-z',
@@ -285,8 +291,8 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
   // Out-of-order sections must fail closed instead of attributing an unowned file's patch to an owned entry.
   const swapped = await retryDiff({ project: root, baseSha }, ['p*.json'], head, {}, async (_cmd, _args, options) => {
     options.consumeStdout(
-      ':100644 100644 aaaaaaa bbbbbbb M\0package.json\0' +
-        ':100644 100644 ccccccc ddddddd M\0registry.json\0' +
+      `:100644 100644 ${hA} ${hB} M\0package.json\0` +
+        `:100644 100644 ${hC} ${hD} M\0registry.json\0` +
         '1\t1\tpackage.json\x001\t1\tregistry.json\0\0' +
         'diff --git a/registry.json b/registry.json\nindex ccccccc..ddddddd 100644\n--- a/registry.json\n+++ b/registry.json\n@@ -1 +1 @@\n-old\n+secret-registry\n' +
         'diff --git a/package.json b/package.json\nindex aaaaaaa..bbbbbbb 100644\n--- a/package.json\n+++ b/package.json\n@@ -1 +1 @@\n-old\n+new\n',
@@ -298,8 +304,8 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
   // Corrupt non-numeric numstat row (e.g. `:broken\t0\tb.txt`) must fail closed.
   const corruptNumstat = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
     options.consumeStdout(
-      ':100644 100644 aaaaaaa bbbbbbb M\0a.txt\0' +
-        ':100644 100644 ccccccc ddddddd M\0b.txt\0' +
+      `:100644 100644 ${hA} ${hB} M\0a.txt\0` +
+        `:100644 100644 ${hC} ${hD} M\0b.txt\0` +
         '1\t0\ta.txt\0:broken\t0\tb.txt\0\0' +
         'diff --git a/a.txt b/a.txt\nindex aaaaaaa..bbbbbbb 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -0,0 +1 @@\n+a\n' +
         'diff --git a/b.txt b/b.txt\nindex ccccccc..ddddddd 100644\n--- a/b.txt\n+++ b/b.txt\n@@ -0,0 +1 @@\n+b\n',
@@ -307,6 +313,16 @@ test('Corrupt raw metadata header fails closed as git_diff_failed without partia
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(corruptNumstat, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Shortened raw hashes (e.g. 1-hex prefix collision) must fail closed rather than matching via startsWith.
+  const shortHash = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(
+      `:000000 100644 ${h0} 5 A\0x.txt\x001\t0\tx.txt\0\0` +
+        'diff --git a/x.txt b/x.txt\nnew file mode 100644\nindex 0000000..587be6b\n--- /dev/null\n+++ b/x.txt\n@@ -0,0 +1 @@\n+0\n',
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(shortHash, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 });
 
 test('UTF-8 and C-quoted diff headers match owned metadata paths accurately', async t => {
@@ -399,6 +415,7 @@ test('diff.noprefix, diff.suppressBlankEmpty, missing --- header, and missing no
     '--no-renames',
     '--no-ext-diff',
     '--no-textconv',
+    '--no-abbrev',
     '--raw',
     '--numstat',
     '-z',
@@ -449,4 +466,25 @@ test('diff.noprefix, diff.suppressBlankEmpty, missing --- header, and missing no
     return { stdout: '', stderr: '', code: 0 };
   });
   assert.deepEqual(rejectedNoLf, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+
+  // Adding a gitlink (mode 160000) validates its Subproject commit SHA instead of computing a blob hash.
+  const commitSha = '1234567890abcdef1234567890abcdef12345678';
+  const gitlinkStream =
+    `:000000 160000 ${'0'.repeat(40)} ${commitSha} A\0sub\x001\t0\tsub\0\0` +
+    'diff --git a/sub b/sub\nnew file mode 160000\nindex 0000000..1234567\n--- /dev/null\n+++ b/sub\n@@ -0,0 +1 @@\n' +
+    `+Subproject commit ${commitSha}\n`;
+  const gitlinkOk = await retryDiff({ project: root, baseSha }, ['sub'], head, {}, async (_c, _a, opts) => {
+    opts.consumeStdout(gitlinkStream);
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.equal(gitlinkOk.truncated, false);
+  assert.match(gitlinkOk.diff, new RegExp(`\\+Subproject commit ${commitSha}\\n$`));
+
+  const gitlinkTampered = await retryDiff({ project: root, baseSha }, ['sub'], head, {}, async (_c, _a, opts) => {
+    opts.consumeStdout(
+      gitlinkStream.replace(`+Subproject commit ${commitSha}`, `+Subproject commit ${'f'.repeat(40)}`),
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(gitlinkTampered, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
 });

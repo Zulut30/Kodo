@@ -18,7 +18,7 @@ function pathspecs(scopes) {
   return paths.includes('') ? [] : [...new Set(paths)];
 }
 
-const RAW_ENTRY = /^:[0-7]{6} [0-7]{6} ([0-9a-f]+) ([0-9a-f]+) ([ADMT])$/;
+const RAW_ENTRY = /^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-9a-f]{40}|[0-9a-f]{64}) ([ADMT])$/;
 const NUMSTAT_ROW = /^(?:(\d+)\t(\d+)|(-)\t(-))\t([^\0]+)$/;
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const SECTION_META =
@@ -73,8 +73,15 @@ function parseDiffMetadata(header, scopes) {
     const token = tokens[cursor];
     if (!token.startsWith(':')) break;
     const match = RAW_ENTRY.exec(token);
-    if (!match || cursor + 1 >= tokens.length) return null;
-    rawEntries.push({ oldHash: match[1], newHash: match[2], status: match[3], path: tokens[cursor + 1] });
+    if (!match || match[3].length !== match[4].length || cursor + 1 >= tokens.length) return null;
+    rawEntries.push({
+      oldMode: match[1],
+      newMode: match[2],
+      oldHash: match[3],
+      newHash: match[4],
+      status: match[5],
+      path: tokens[cursor + 1],
+    });
     cursor += 2;
   }
   const rows = tokens.slice(cursor);
@@ -97,6 +104,8 @@ function parseDiffMetadata(header, scopes) {
       added,
       deleted,
       status: raw?.status ?? null,
+      oldMode: raw?.oldMode ?? null,
+      newMode: raw?.newMode ?? null,
       oldHash: raw?.oldHash ?? null,
       newHash: raw?.newHash ?? null,
       sections: raw?.status === 'T' ? 2 : 1,
@@ -105,7 +114,7 @@ function parseDiffMetadata(header, scopes) {
   return parsed;
 }
 
-function verifyBlobSection(sectionText, sign, expectedHash) {
+function verifyBlobSection(sectionText, sign, expectedHash, mode) {
   if (!expectedHash || /^0+$/.test(expectedHash)) return false;
   const lines = sectionText.endsWith('\n') ? sectionText.slice(0, -1).split('\n') : sectionText.split('\n');
   const chunks = [];
@@ -129,22 +138,24 @@ function verifyBlobSection(sectionText, sign, expectedHash) {
       chunks[chunks.length - 1] = chunks[chunks.length - 1].slice(0, -1);
     }
   }
-  const buf = Buffer.from(chunks.join(''), 'utf8');
+  const content = chunks.join('');
+  if (mode === '160000') return content === `Subproject commit ${expectedHash}\n`;
+  const buf = Buffer.from(content, 'utf8');
   const algo = expectedHash.length === 64 ? 'sha256' : 'sha1';
   const digest = createHash(algo).update(`blob ${buf.length}\0`).update(buf).digest('hex');
-  return digest.startsWith(expectedHash);
+  return digest === expectedHash;
 }
 
 function verifyWholeFilePatchHash(file, patch) {
   if (!file.status || file.status === 'M' || file.binary) return true;
-  if (file.status === 'A') return verifyBlobSection(patch, '+', file.newHash);
-  if (file.status === 'D') return verifyBlobSection(patch, '-', file.oldHash);
+  if (file.status === 'A') return verifyBlobSection(patch, '+', file.newHash, file.newMode);
+  if (file.status === 'D') return verifyBlobSection(patch, '-', file.oldHash, file.oldMode);
   if (file.status === 'T') {
     const split = patch.indexOf(boundary);
     if (split < 0) return false;
     return (
-      verifyBlobSection(patch.slice(0, split + 1), '-', file.oldHash) &&
-      verifyBlobSection(patch.slice(split + 1), '+', file.newHash)
+      verifyBlobSection(patch.slice(0, split + 1), '-', file.oldHash, file.oldMode) &&
+      verifyBlobSection(patch.slice(split + 1), '+', file.newHash, file.newMode)
     );
   }
   return true;
