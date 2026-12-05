@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "version": 1,
+  "productRoots": [
+    "adapters",
+    "runtime",
+    "cli"
+  ],
+  "modules": [
+    {
+      "id": "adapters",
+      "roots": [
+        "adapters"
+      ],
+      "layer": "adapters",
+      "public": [
+        "adapters/index.mjs"
+      ],
+      "allow": []
+    },
+    {
+      "id": "runtime",
+      "roots": [
+        "runtime"
+      ],
+      "layer": "runtime",
+      "public": [
+        "runtime/architecture-cli.mjs",
+        "runtime/benchmark-cli.mjs",
+        "runtime/catalog.mjs",
+        "runtime/ci-cli.mjs",
+        "runtime/cli-command.mjs",
+        "runtime/cli.mjs",
+        "runtime/gc-cli.mjs",
+        "runtime/installer.mjs",
+        "runtime/job-cli.mjs",
+        "runtime/knowledge-cli.mjs",
+        "runtime/project-cli.mjs",
+        "runtime/project-help.mjs",
+        "runtime/quality-cli.mjs",
+        "runtime/report-cli.mjs"
+      ],
+      "allow": [
+        "adapters"
+      ]
+    },
+    {
+      "id": "cli",
+      "roots": [
+        "cli"
+      ],
+      "layer": "cli",
+      "public": [],
+      "allow": [
+        "adapters",
+        "runtime"
+      ]
+    }
+  ],
+  "layers": {
+    "adapters": [],
+    "runtime": [
+      "adapters"
+    ],
+    "cli": [
+      "adapters",
+      "runtime"
+    ]
+  },
+  "forbiddenImports": [
+    {
+      "from": "adapters",
+      "to": "runtime"
+    },
+    {
+      "from": "adapters",
+      "to": "cli"
+    },
+    {
+      "from": "runtime",
+      "to": "cli"
+    }
+  ],
+  "cycles": "forbid",
+  "contracts": "architecture.contracts.json",
+  "baseline": [],
+  "exceptions": [],
+  "protectedPaths": [
+    "architecture.policy.json",
+    "architecture.contracts.json",
+    "tests/self-architecture.test.mjs"
+  ]
+}

@@ -36,7 +36,7 @@ const result = await runProfiledCommand({
 node scripts/ci-profiler.mjs run --cwd . --evidence-dir "$env:LOCALAPPDATA/Kodo/ci-profiles" --tier L2 --phase integration -- node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./scripts/ci-reporter.mjs --test-reporter-destination=stderr tests/ci-profiler.test.mjs
 ```
 
-Для `cwd` другого проекта вычисли URL репортёра относительно установленного модуля `runtime/ci-cli.mjs`: `new URL('../scripts/ci-reporter.mjs', runtimeModuleUrl).href`, и передай его в `args`. Пакет включает `scripts/ci-reporter.mjs` как необходимый asset для `kodo ci profile`; остальные скрипты из `scripts/` предназначены для исходного checkout. Публичный runtime export доступен из `runtime/ci-profiler.mjs`.
+Для `cwd` другого проекта передай в `args` значение `new URL('../scripts/ci-reporter.mjs', runtimeModuleUrl).href`, где `runtimeModuleUrl` указывает на установленный `runtime/ci-cli.mjs`. Пакет поставляет `scripts/ci-reporter.mjs` для `kodo ci profile` и `scripts/ui-bridge.py` для проверок интерфейса. Публичный API профилировщика доступен из `runtime/ci-profiler.mjs`.
 
 Репортёр принимает async iterable Node `TestsStream` и выдаёт JSONL только для валидных `test:summary`: `data.file`, `duration_ms`, `success`, и числовые `counts.{tests,passed,failed,cancelled,skipped,todo}`. Поля исключений/произвольные тестовые данные не копируются. Официальный контракт: [Node 24 test:summary](https://nodejs.org/docs/latest-v24.x/api/test.html#event-testsummary).
 

@@ -28,6 +28,12 @@ const defaults = {
   codex: ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6.1-terra'],
   'claude-code': ['opus', 'sonnet'],
 };
+const liveProbeSchema = {
+  type: 'object',
+  properties: { ok: { type: 'boolean', const: true } },
+  required: ['ok'],
+  additionalProperties: false,
+};
 
 /**
  * @typedef {object} RequestOptions
@@ -264,12 +270,7 @@ export async function discoverProviders(
             model,
             cwd: config.project || process.cwd(),
             prompt: 'Return only {"ok":true}. Do not use any tools, inspect files or change anything.',
-            schema: {
-              type: 'object',
-              properties: { ok: { const: true } },
-              required: ['ok'],
-              additionalProperties: false,
-            },
+            schema: liveProbeSchema,
             readOnly: true,
             timeoutMs: 120000,
           });
@@ -845,7 +846,7 @@ async function doctorLiveProviders(checks, { clients, secrets, config, signal },
         model: config.primaryModels?.[selected] || defaults[selected][0],
         cwd: config.project || process.cwd(),
         prompt: 'Return only {"ok":true}. Do not use tools, read files or change anything.',
-        schema: { type: 'object', properties: { ok: { const: true } }, required: ['ok'], additionalProperties: false },
+        schema: liveProbeSchema,
         readOnly: true,
         timeoutMs: 120000,
         signal,
