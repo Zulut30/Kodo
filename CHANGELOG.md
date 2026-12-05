@@ -2,7 +2,18 @@
 
 Выпуски Kodo распространяются через [GitHub Releases](https://github.com/Zulut30/Kodo/releases) архивом `zulut30-kodo-<версия>.tgz` с `SHA256SUMS`; в npm пакет не публикуется. Подробные квитанции этапов — в [прогрессе roadmap](docs/kodo-roadmap/progress.md).
 
-## 1.3.0
+## [1.3.1] — 2026-12-05
+
+Стабилизация и закрытие оставшегося технического долга после 1.3.0:
+
+- **Повторные диффы (`16B2`).** В `runtime/project-retry-diff.mjs` захват диффа прошлой попытки переведён на `git diff --raw --numstat -z --patch`: замена типа файла (симлинк ↔ обычный файл) больше не сдвигает секции последующих файлов, а расхождение метаданных закрыто отказом `git_diff_failed`.
+- **Диагностика слияний.** В `runtime/engine-execution.mjs` (`integrateNode` и `synchronizeBase`) при исчезновении `MERGE_HEAD` до завершения слияния и пустом `stderr` теперь возвращается явная причина вместо пустого хвоста сообщения.
+- **Ноль меток долга сложности.** Сняты все 25 оставшихся точечных меток `oxlint-disable` по `max-lines-per-function` и `complexity` в 21 модуле (`cli/` и `runtime/`) с сохранением всех публичных экспортов и контрактов `architecture.contracts.json`.
+- **Документация roadmap.** Обновлены `docs/kodo-roadmap/progress.md`, `docs/kodo-roadmap/phase-15.md` и `docs/kodo-roadmap/MAINTAINABILITY-PLAN.md` с фактическими квитанциями `1.3.0` и статусом закрытых ограничений 16B2/16D.
+
+## [1.3.0] — 2026-12-05
+
+[PR #39](https://github.com/Zulut30/Kodo/pull/39), merge `5370301fcb8ad8c8817c7ee65c339b36d49660e1`, [Release v1.3.0](https://github.com/Zulut30/Kodo/releases/tag/v1.3.0) (`zulut30-kodo-1.3.0.tgz`, SHA-256 `d6486f6549b81b710279938261968a2de35be574b90bf1b7376fd25054898972`, [Release workflow 47543880284](https://github.com/Zulut30/Kodo/actions/runs/47543880284)).
 
 - Команда `kodo gc` показывает временные рабочие копии завершённых запусков. С `--apply` она удаляет проверенные чистые копии после слияния изменений в базовую ветку. Локальные ветки сохраняются и доступны в отчёте `--branches`.
 - Исправлена проверка подключения к Codex через `kodo doctor --live` и проверка доступности моделей Codex перед запуском.
@@ -80,6 +91,8 @@
 
 - Первый выпуск CLI: навыки по умолчанию с пинами, `kodo list --search`, `kodo registry stats --json`, восстановленное исполнение задач ([#1](https://github.com/Zulut30/Kodo/pull/1)–[#4](https://github.com/Zulut30/Kodo/pull/4)).
 
+[1.3.1]: https://github.com/Zulut30/Kodo/releases/tag/v1.3.1
+[1.3.0]: https://github.com/Zulut30/Kodo/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Zulut30/Kodo/releases/tag/v1.2.0
 [1.1.2]: https://github.com/Zulut30/Kodo/releases/tag/v1.1.2
 [1.1.1]: https://github.com/Zulut30/Kodo/releases/tag/v1.1.1
