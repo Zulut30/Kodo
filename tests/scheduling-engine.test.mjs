@@ -539,3 +539,31 @@ test(
     await fx.assertUserUnchanged();
   },
 );
+
+test('Engine reports an explicit reason when MERGE_HEAD disappears during merge recovery', async t => {
+  const fx = await fixture(t, [node('A')], async () => {});
+  await completeTask(fx, 'A');
+  await writeFile(path.join(fx.run.cwd, 'A.txt'), 'incoming\n');
+  git(fx.run.cwd, 'add', '.');
+  git(fx.run.cwd, 'commit', '-m', 'Incoming conflict');
+  spawnSync('git', ['merge', '--no-ff', '--no-commit', fx.run.nodes.A.headSha], {
+    cwd: fx.run.cwd,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(git(fx.run.cwd, 'rev-parse', 'MERGE_HEAD'), fx.run.nodes.A.headSha);
+  const save = fx.engine.save.bind(fx.engine);
+  let aborted = false;
+  fx.engine.save = run => {
+    save(run);
+    if (!aborted && run.pendingMerge?.kind === 'node') {
+      aborted = true;
+      git(fx.run.cwd, 'merge', '--abort');
+    }
+  };
+  await assert.rejects(
+    fx.engine.integrateNode(fx.run, fx.run.plan.tasks[0]),
+    error => /MERGE_HEAD исчез до завершения слияния/.test(error.message) && !/:\s*(?:undefined)?$/.test(error.message),
+  );
+  await fx.assertUserUnchanged();
+});

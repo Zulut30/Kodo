@@ -97,3 +97,87 @@ test('A failed capture is persisted as truncated and keeps the conflict reason o
   });
   assert.deepEqual(runs.get('run-1').externalConflict.previousAttempt, captured);
 });
+
+function gitBlob(cwd, content) {
+  const result = spawnSync('git', ['hash-object', '-w', '--stdin'], {
+    cwd,
+    input: content,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+test('Symlink-to-regular-file typechange keeps diff sections aligned with numstat entries', async t => {
+  const { root } = await repository(t);
+  git(root, 'update-index', '--add', '--cacheinfo', `120000,${gitBlob(root, 'target.txt')},link.txt`);
+  git(root, 'update-index', '--add', '--cacheinfo', `100644,${gitBlob(root, 'before\n')},next.txt`);
+  git(root, 'commit', '-m', 'typechange base');
+  const baseSha = git(root, 'rev-parse', 'HEAD').trim();
+
+  git(root, 'update-index', '--cacheinfo', `100644,${gitBlob(root, 'regular-now\n')},link.txt`);
+  git(root, 'update-index', '--cacheinfo', `100644,${gitBlob(root, 'after\n')},next.txt`);
+  git(root, 'commit', '-m', 'replace symlink with regular file');
+  const head = git(root, 'rev-parse', 'HEAD').trim();
+
+  // Both files owned: both halves of the typechange AND the following file appear intact.
+  const both = await retryDiff({ project: root, baseSha }, ['link.txt', 'next.txt'], head, {});
+  assert.equal(both.truncated, false);
+  assert.deepEqual(both.omittedFiles, []);
+  assert.match(both.diff, /deleted file mode 120000[\s\S]*-target\.txt/);
+  assert.match(both.diff, /new file mode 100644[\s\S]*\+regular-now/);
+  assert.match(both.diff, /diff --git a\/next\.txt b\/next\.txt[\s\S]*-before\n\+after\n/);
+
+  // Only following file owned: unowned typechange's second section must never leak, and next.txt stays intact.
+  const onlyNext = await retryDiff({ project: root, baseSha }, ['next.txt'], head, {});
+  assert.equal(onlyNext.truncated, false);
+  assert.deepEqual(onlyNext.omittedFiles, []);
+  assert.doesNotMatch(onlyNext.diff, /link\.txt|regular-now|target\.txt/);
+  assert.match(onlyNext.diff, /^diff --git a\/next\.txt b\/next\.txt[\s\S]*-before\n\+after\n$/);
+});
+
+test('Mixed binary, empty, and reverse typechanges stay aligned with following owned files', async t => {
+  const { root } = await repository(t);
+  const binHash = gitBlob(root, Buffer.from([0, 1, 2, 3]));
+  git(root, 'update-index', '--add', '--cacheinfo', `100644,${binHash},bin-to-link.bin`);
+  git(root, 'update-index', '--add', '--cacheinfo', `100644,${gitBlob(root, 'plain\n')},file-to-link.txt`);
+  git(root, 'update-index', '--add', '--cacheinfo', `120000,${gitBlob(root, 'old-target')},link-to-empty.txt`);
+  git(root, 'update-index', '--add', '--cacheinfo', `100644,${gitBlob(root, 'tail1\n')},z-tail.txt`);
+  git(root, 'commit', '-m', 'mixed typechange base');
+  const baseSha = git(root, 'rev-parse', 'HEAD').trim();
+
+  git(root, 'update-index', '--cacheinfo', `120000,${gitBlob(root, 'bin-target')},bin-to-link.bin`);
+  git(root, 'update-index', '--cacheinfo', `120000,${gitBlob(root, 'new-target')},file-to-link.txt`);
+  git(root, 'update-index', '--cacheinfo', `100644,${gitBlob(root, '')},link-to-empty.txt`);
+  git(root, 'update-index', '--cacheinfo', `100644,${gitBlob(root, 'tail2\n')},z-tail.txt`);
+  git(root, 'commit', '-m', 'mixed typechange head');
+  const head = git(root, 'rev-parse', 'HEAD').trim();
+
+  const captured = await retryDiff(
+    { project: root, baseSha },
+    ['bin-to-link.bin', 'file-to-link.txt', 'link-to-empty.txt', 'z-tail.txt'],
+    head,
+    {},
+  );
+  assert.equal(captured.truncated, true);
+  assert.deepEqual(captured.omittedFiles, ['bin-to-link.bin']);
+  assert.doesNotMatch(captured.diff, /bin-to-link\.bin|bin-target/);
+  assert.match(
+    captured.diff,
+    /diff --git a\/file-to-link\.txt[\s\S]*-plain[\s\S]*new file mode 120000[\s\S]*\+new-target/,
+  );
+  assert.match(captured.diff, /diff --git a\/link-to-empty\.txt[\s\S]*-old-target[\s\S]*new file mode 100644/);
+  assert.match(captured.diff, /diff --git a\/z-tail\.txt b\/z-tail\.txt[\s\S]*-tail1\n\+tail2\n/);
+});
+
+test('Corrupt raw metadata header fails closed as git_diff_failed without partial diff', async t => {
+  const { root, baseSha, head } = await repository(t);
+  const mismatched = await retryDiff({ project: root, baseSha }, ['**'], head, {}, async (_cmd, _args, options) => {
+    options.consumeStdout(
+      ':100644 100644 aaaaaaa bbbbbbb M\0other.txt\x001\t0\ta.txt\0\0diff --git a/a.txt b/a.txt\n+x\n',
+    );
+    return { stdout: '', stderr: '', code: 0 };
+  });
+  assert.deepEqual(mismatched, { diff: '', omittedFiles: [], truncated: true, reason: 'git_diff_failed' });
+});

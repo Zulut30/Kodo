@@ -446,7 +446,10 @@ export class EngineExecution extends EnginePlanning {
         const pending =
           (await execute('git', ['rev-parse', '--verify', 'MERGE_HEAD'], { cwd: run.cwd, allowFailure: true })).code ===
           0;
-        if (!pending) throw new Error(`Не удалось интегрировать ${task.id}: ${merged.stderr}`);
+        if (!pending)
+          throw new Error(
+            `Не удалось интегрировать ${task.id}: ${merged.stderr?.trim() || 'MERGE_HEAD исчез до завершения слияния'}`,
+          );
         if (conflicts.length) {
           const selected = this.primary(run);
           const response = await this.session(
@@ -586,7 +589,9 @@ export class EngineExecution extends EnginePlanning {
       if (
         (await execute('git', ['rev-parse', '--verify', 'MERGE_HEAD'], { cwd: run.cwd, allowFailure: true })).code !== 0
       )
-        throw new Error(`Не удалось обновить целевую ветку: ${merged.stderr}`);
+        throw new Error(
+          `Не удалось обновить целевую ветку: ${merged.stderr?.trim() || 'MERGE_HEAD исчез до завершения слияния'}`,
+        );
       if (conflicts.length) {
         const selected = this.primary(run);
         const result = await this.session(
