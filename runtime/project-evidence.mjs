@@ -278,9 +278,89 @@ export async function evaluateProjectAttempt(input, ports = {}) {
   }
 }
 
+function findTransitionRecord(snapshot, action) {
+  return action.kind === 'project'
+    ? snapshot.project
+    : action.kind === 'attempt'
+      ? snapshot.currentAttempts.find(row => row.id === action.id)
+      : snapshot[`${action.kind}s`]?.find(row => row.id === action.id);
+}
+
+function containerChildrenForTransition(snapshot, action, record) {
+  return action.kind === 'project'
+    ? snapshot.milestones
+    : action.kind === 'milestone'
+      ? snapshot.epics.filter(row => row.milestoneId === record.id)
+      : action.kind === 'epic'
+        ? snapshot.tasks.filter(row => row.epicId === record.id)
+        : null;
+}
+
+async function evaluateContainerTransition({ snapshot, action, record, input, contracts, options, ports }) {
+  const children = containerChildrenForTransition(snapshot, action, record);
+  if (!children?.length) return blocked(record, 'container_children_missing');
+  const allAccepted = children.every(child => settled.has(child.status));
+  if (['accepted', 'released'].includes(action.to) && !allAccepted) return blocked(record, 'children_not_accepted');
+  contracts.assertDirectorSafe(input.run, options);
+  const run = immutable(structuredClone(input.run));
+  const attempt = snapshot.currentAttempts.find(row => row.runId === run?.id);
+  const task = snapshot.tasks.find(row => row.id === attempt?.taskId);
+  const epic = snapshot.epics.find(row => row.id === task?.epicId);
+  const inSubtree =
+    task &&
+    (action.kind === 'project' ||
+      (action.kind === 'milestone' && epic?.milestoneId === record.id) ||
+      (action.kind === 'epic' && task.epicId === record.id));
+  if (!attempt || !bindingMatches(snapshot, attempt, run) || !inSubtree)
+    return blocked(record, 'attempt_binding_invalid');
+  await verify(ports.validateRun, run);
+  const evidence = await references([...record.evidence, ...action.evidence], ports, run);
+  const states = [];
+  if (children.every(child => lifecycle.indexOf(child.status) >= lifecycle.indexOf('ready'))) states.push('ready');
+  if (['executing', 'testing', 'verifying', 'delivering', 'releasing', 'succeeded'].includes(run.state))
+    states.push('running');
+  if (['testing', 'verifying', 'delivering', 'releasing', 'succeeded'].includes(run.state)) states.push('verifying');
+  if (
+    children.every(child => lifecycle.indexOf(child.status) >= lifecycle.indexOf('integrated')) &&
+    integrated(run) &&
+    hasProof(evidence, 'checks', run)
+  )
+    states.push('integrated');
+  if (!['accepted', 'released'].includes(action.to))
+    return result(
+      [...history(record), ...forward(record, states)],
+      states.includes(action.to) ? [] : ['container_progress_unverified'],
+      evidence,
+    );
+  if (!integrated(run) || run.review?.passed !== true || run.review.headSha !== run.headSha || !gatesCurrent(run))
+    return blocked(record, 'current_run_proof_missing');
+  const criteria = action.kind === 'project' ? record.definitionOfDone : record.acceptance;
+  if (
+    !mapped(criteria, action.mappings, evidence) ||
+    !hasProof(evidence, 'checks', run) ||
+    !hasProof(evidence, 'review', run)
+  )
+    return blocked(record, 'container_own_proof_missing');
+  states.push('accepted');
+  const required =
+    action.kind === 'project'
+      ? snapshot.milestones.filter(row => row.releaseRequired)
+      : action.kind === 'milestone' && record.releaseRequired
+        ? [record]
+        : [];
+  const requiredReleased = required.every(
+    row => (row.id === record.id && action.kind === 'milestone') || row.status === 'released',
+  );
+  if (requiredReleased && publication(run, evidence)) states.push('released');
+  return result(
+    [...history(record), ...forward(record, states)],
+    states.includes(action.to) ? [] : ['publication_proof_missing'],
+    evidence,
+  );
+}
+
 // Evaluate the actual command against a coherent stored snapshot. No eligibility
 // or verification flags from the command are consumed.
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export async function evaluateProjectTransition(input, ports = {}) {
   let record;
   try {
@@ -295,12 +375,7 @@ export async function evaluateProjectTransition(input, ports = {}) {
       action.op !== 'transition'
     )
       return blocked(null, 'transition_identity_invalid');
-    record =
-      action.kind === 'project'
-        ? snapshot.project
-        : action.kind === 'attempt'
-          ? snapshot.currentAttempts.find(row => row.id === action.id)
-          : snapshot[`${action.kind}s`]?.find(row => row.id === action.id);
+    record = findTransitionRecord(snapshot, action);
     if (!record || (action.kind === 'project' ? record.projectId : record.id) !== action.id)
       return blocked(null, 'transition_entity_missing');
     if (
@@ -338,73 +413,7 @@ export async function evaluateProjectTransition(input, ports = {}) {
         action.to,
       );
     }
-    const children =
-      action.kind === 'project'
-        ? snapshot.milestones
-        : action.kind === 'milestone'
-          ? snapshot.epics.filter(row => row.milestoneId === record.id)
-          : action.kind === 'epic'
-            ? snapshot.tasks.filter(row => row.epicId === record.id)
-            : null;
-    if (!children?.length) return blocked(record, 'container_children_missing');
-    const allAccepted = children.every(child => settled.has(child.status));
-    if (['accepted', 'released'].includes(action.to) && !allAccepted) return blocked(record, 'children_not_accepted');
-    contracts.assertDirectorSafe(input.run, options);
-    const run = immutable(structuredClone(input.run));
-    const attempt = snapshot.currentAttempts.find(row => row.runId === run?.id);
-    const task = snapshot.tasks.find(row => row.id === attempt?.taskId);
-    const epic = snapshot.epics.find(row => row.id === task?.epicId);
-    const inSubtree =
-      task &&
-      (action.kind === 'project' ||
-        (action.kind === 'milestone' && epic?.milestoneId === record.id) ||
-        (action.kind === 'epic' && task.epicId === record.id));
-    if (!attempt || !bindingMatches(snapshot, attempt, run) || !inSubtree)
-      return blocked(record, 'attempt_binding_invalid');
-    await verify(ports.validateRun, run);
-    const evidence = await references([...record.evidence, ...action.evidence], ports, run);
-    const states = [];
-    if (children.every(child => lifecycle.indexOf(child.status) >= lifecycle.indexOf('ready'))) states.push('ready');
-    if (['executing', 'testing', 'verifying', 'delivering', 'releasing', 'succeeded'].includes(run.state))
-      states.push('running');
-    if (['testing', 'verifying', 'delivering', 'releasing', 'succeeded'].includes(run.state)) states.push('verifying');
-    if (
-      children.every(child => lifecycle.indexOf(child.status) >= lifecycle.indexOf('integrated')) &&
-      integrated(run) &&
-      hasProof(evidence, 'checks', run)
-    )
-      states.push('integrated');
-    if (!['accepted', 'released'].includes(action.to))
-      return result(
-        [...history(record), ...forward(record, states)],
-        states.includes(action.to) ? [] : ['container_progress_unverified'],
-        evidence,
-      );
-    if (!integrated(run) || run.review?.passed !== true || run.review.headSha !== run.headSha || !gatesCurrent(run))
-      return blocked(record, 'current_run_proof_missing');
-    const criteria = action.kind === 'project' ? record.definitionOfDone : record.acceptance;
-    if (
-      !mapped(criteria, action.mappings, evidence) ||
-      !hasProof(evidence, 'checks', run) ||
-      !hasProof(evidence, 'review', run)
-    )
-      return blocked(record, 'container_own_proof_missing');
-    states.push('accepted');
-    const required =
-      action.kind === 'project'
-        ? snapshot.milestones.filter(row => row.releaseRequired)
-        : action.kind === 'milestone' && record.releaseRequired
-          ? [record]
-          : [];
-    const requiredReleased = required.every(
-      row => (row.id === record.id && action.kind === 'milestone') || row.status === 'released',
-    );
-    if (requiredReleased && publication(run, evidence)) states.push('released');
-    return result(
-      [...history(record), ...forward(record, states)],
-      states.includes(action.to) ? [] : ['publication_proof_missing'],
-      evidence,
-    );
+    return await evaluateContainerTransition({ snapshot, action, record, input, contracts, options, ports });
   } catch {
     return blocked(record, 'project_transition_evidence_invalid');
   }

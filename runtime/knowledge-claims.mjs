@@ -324,12 +324,7 @@ export function normalizeClaim(input) {
   };
 }
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export function evaluateClaims(input) {
-  shape(input, ['claims', 'context', 'policy', 'now', 'evidenceChecks']);
-  const policy = validateResearchPolicy(input.policy);
-  array(input.claims, policy.maxClaims);
-  const { context } = input;
+function validateEvaluationContext(context) {
   shape(context, ['schemaVersion', 'projectKey', 'versions', 'synthetic', 'headSha', 'contextHash', 'contextSource']);
   text(context.projectKey);
   versions(context.versions);
@@ -352,8 +347,9 @@ export function evaluateClaims(input) {
     })
   )
     fail('knowledge_context');
-  const now = Date.parse(timestamp(input.now, false));
-  const evidence = input.evidenceChecks;
+}
+
+function validateEvidenceChecks(evidence) {
   shape(evidence, ['schemaVersion', 'items']);
   if (evidence.schemaVersion !== 1) fail();
   for (const item of array(evidence.items, 1000)) {
@@ -369,9 +365,12 @@ export function evaluateClaims(input) {
       fail();
     integer(item.revision, 1, Number.MAX_SAFE_INTEGER);
   }
+}
+
+function collectLatestClaims(claims, context, policy) {
   const latest = new Map();
   let evidenceBytes = 0;
-  for (const claim of input.claims) {
+  for (const claim of claims) {
     shape(claim, storedKeys);
     if (claim.projectKey !== context.projectKey) fail('knowledge_project');
     if (
@@ -398,7 +397,10 @@ export function evaluateClaims(input) {
     if (!previous || previous.claim.revision < claim.revision)
       latest.set(claim.id, { claim: structuredClone(claim), normalized });
   }
-  const entries = [...latest.values()].sort((a, b) => (a.claim.id < b.claim.id ? -1 : a.claim.id > b.claim.id ? 1 : 0));
+  return [...latest.values()].sort((a, b) => (a.claim.id < b.claim.id ? -1 : a.claim.id > b.claim.id ? 1 : 0));
+}
+
+function buildClaimConflicts(entries) {
   const groups = new Map();
   for (const entry of entries) {
     const { claim, normalized } = entry;
@@ -431,55 +433,71 @@ export function evaluateClaims(input) {
           conflicts.get(b.id).add(a.id);
         }
       }
+  return conflicts;
+}
+
+const claimPriority = ['invalidated', 'stale', 'conflicted', 'untrusted', 'unknown'];
+
+function evaluateSingleClaim({ claim, integrity }, { context, now, policy, evidence, conflicts, unknowns }) {
+  const states = new Set(),
+    reasons = new Set();
+  const reason = (state, code) => {
+    states.add(state);
+    reasons.add(code);
+    if (state === 'unknown') unknowns.add(code);
+  };
+  if (!integrity) reason('invalidated', 'claim_integrity');
+  if (Date.parse(claim.observedAt) > now) reason('invalidated', 'observation_in_future');
+  const currentVersions =
+    claim.domain === 'codebase' ? { ...context.versions, headSha: context.headSha } : context.versions;
+  if (!Object.keys(claim.versions).length || (claim.domain === 'codebase' && !Object.hasOwn(claim.versions, 'headSha')))
+    reason('unknown', 'missing_claim_versions');
+  for (const [key, value] of Object.entries(claim.versions)) {
+    if (!Object.hasOwn(currentVersions, key)) reason('unknown', 'missing_current_version:' + key);
+    else if (currentVersions[key] !== value) reason('invalidated', 'version_mismatch:' + key);
+  }
+  if (claim.synthetic !== context.synthetic) reason('invalidated', 'synthetic_context_mismatch');
+  const retrieved = claim.source.retrievedAt === null ? null : Date.parse(claim.source.retrievedAt);
+  if (retrieved === null) reason('stale', 'missing_retrieved_at');
+  else if (retrieved > now) reason('stale', 'retrieval_in_future');
+  else if (now - retrieved >= policy.ttlSeconds[claim.domain] * 1000) reason('stale', 'ttl_expired');
+  if (claim.source.validAsOf === null) reason('unknown', 'missing_valid_as_of');
+  else if (Date.parse(claim.source.validAsOf) > now) reason('unknown', 'valid_as_of_in_future');
+  const conflictIds = [...conflicts.get(claim.id)].sort();
+  if (conflictIds.length) reason('conflicted', 'incompatible_values');
+  const matched = evidence.items.filter(item => item.id === claim.id && item.revision === claim.revision);
+  if (
+    matched.length !== 1 ||
+    matched[0].evidenceHash !== claim.source.evidenceRef.sha256 ||
+    !matched[0].intact ||
+    !matched[0].sourceMatches
+  )
+    reason('untrusted', 'evidence_unverified');
+  if (policy.mode === 'off') reason('untrusted', 'policy_off');
+  // A kind, URL, hash or confidence label is provenance, never a fact checker.
+  if (claim.source.kind !== 'local' || (!claim.synthetic && claim.domain !== 'codebase'))
+    reason('untrusted', 'no_mechanical_verification');
+  if (claim.unknowns.length) reason('unknown', 'claim_unknowns');
+  for (const unknown of claim.unknowns) unknowns.add(unknown);
+  const state = claimPriority.find(value => states.has(value)) ?? 'fresh';
+  const projection = state === 'fresh' ? (claim.synthetic ? 'synthetic-reference' : 'local-observation') : null;
+  return { claim, state, reasons: [...reasons].sort(), conflictIds, projection };
+}
+
+export function evaluateClaims(input) {
+  shape(input, ['claims', 'context', 'policy', 'now', 'evidenceChecks']);
+  const policy = validateResearchPolicy(input.policy);
+  array(input.claims, policy.maxClaims);
+  const { context } = input;
+  validateEvaluationContext(context);
+  const now = Date.parse(timestamp(input.now, false));
+  const evidence = input.evidenceChecks;
+  validateEvidenceChecks(evidence);
+  const entries = collectLatestClaims(input.claims, context, policy);
+  const conflicts = buildClaimConflicts(entries);
   const unknowns = new Set();
-  const priority = ['invalidated', 'stale', 'conflicted', 'untrusted', 'unknown'];
-  const rows = entries.map(({ claim, integrity }) => {
-    const states = new Set(),
-      reasons = new Set();
-    const reason = (state, code) => {
-      states.add(state);
-      reasons.add(code);
-      if (state === 'unknown') unknowns.add(code);
-    };
-    if (!integrity) reason('invalidated', 'claim_integrity');
-    if (Date.parse(claim.observedAt) > now) reason('invalidated', 'observation_in_future');
-    const currentVersions =
-      claim.domain === 'codebase' ? { ...context.versions, headSha: context.headSha } : context.versions;
-    if (
-      !Object.keys(claim.versions).length ||
-      (claim.domain === 'codebase' && !Object.hasOwn(claim.versions, 'headSha'))
-    )
-      reason('unknown', 'missing_claim_versions');
-    for (const [key, value] of Object.entries(claim.versions)) {
-      if (!Object.hasOwn(currentVersions, key)) reason('unknown', 'missing_current_version:' + key);
-      else if (currentVersions[key] !== value) reason('invalidated', 'version_mismatch:' + key);
-    }
-    if (claim.synthetic !== context.synthetic) reason('invalidated', 'synthetic_context_mismatch');
-    const retrieved = claim.source.retrievedAt === null ? null : Date.parse(claim.source.retrievedAt);
-    if (retrieved === null) reason('stale', 'missing_retrieved_at');
-    else if (retrieved > now) reason('stale', 'retrieval_in_future');
-    else if (now - retrieved >= policy.ttlSeconds[claim.domain] * 1000) reason('stale', 'ttl_expired');
-    if (claim.source.validAsOf === null) reason('unknown', 'missing_valid_as_of');
-    else if (Date.parse(claim.source.validAsOf) > now) reason('unknown', 'valid_as_of_in_future');
-    const conflictIds = [...conflicts.get(claim.id)].sort();
-    if (conflictIds.length) reason('conflicted', 'incompatible_values');
-    const matched = evidence.items.filter(item => item.id === claim.id && item.revision === claim.revision);
-    if (
-      matched.length !== 1 ||
-      matched[0].evidenceHash !== claim.source.evidenceRef.sha256 ||
-      !matched[0].intact ||
-      !matched[0].sourceMatches
-    )
-      reason('untrusted', 'evidence_unverified');
-    if (policy.mode === 'off') reason('untrusted', 'policy_off');
-    // A kind, URL, hash or confidence label is provenance, never a fact checker.
-    if (claim.source.kind !== 'local' || (!claim.synthetic && claim.domain !== 'codebase'))
-      reason('untrusted', 'no_mechanical_verification');
-    if (claim.unknowns.length) reason('unknown', 'claim_unknowns');
-    for (const unknown of claim.unknowns) unknowns.add(unknown);
-    const state = priority.find(value => states.has(value)) ?? 'fresh';
-    const projection = state === 'fresh' ? (claim.synthetic ? 'synthetic-reference' : 'local-observation') : null;
-    return { claim, state, reasons: [...reasons].sort(), conflictIds, projection };
-  });
+  const rows = entries.map(entry =>
+    evaluateSingleClaim(entry, { context, now, policy, evidence, conflicts, unknowns }),
+  );
   return { schemaVersion: 1, rows, unknowns: [...unknowns].sort() };
 }

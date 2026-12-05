@@ -314,7 +314,81 @@ function failureDiagnostic(result, secrets) {
  */
 const CI_COMMAND_TIMEOUT_MS = 2400000;
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
+async function executeCiCommand(command, options, plan, common, secrets, dependencies) {
+  const start = performance.now();
+  try {
+    let result;
+    if (options.profile || !dependencies.execute) {
+      const profile = dependencies.runProfiledCommand ?? (await import('./ci-profiler.mjs')).runProfiledCommand;
+      if (typeof profile !== 'function') throw fail('profiler_contract');
+      const args = [...command.args];
+      if (options.profile && command.phase === 'tests') {
+        const reporter = new URL('../scripts/ci-reporter.mjs', import.meta.url);
+        // Installed packages may omit development scripts; missing reporter
+        // leaves test-file observations unknown rather than inventing timings.
+        try {
+          await access(reporter);
+          args.splice(
+            1,
+            0,
+            `--test-reporter=${reporter.href}`,
+            '--test-reporter=tap',
+            '--test-reporter-destination=stdout',
+            '--test-reporter-destination=stdout',
+          );
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      const phase = { syntax: 'quality', tests: 'unit', fullcheck: 'integration', 'package-smoke': 'package' }[
+        command.phase
+      ];
+      result = await profile({ ...command, args, ...common, redactions: secrets, phase, tier: plan.tier });
+    } else {
+      const observation = await (dependencies.execute ?? execute)(command.command, command.args, {
+        ...common,
+        allowFailure: true,
+      });
+      result = {
+        exitCode: observation.code,
+        durationMs: performance.now() - start,
+        stdout: observation.stdout,
+        stderr: observation.stderr,
+      };
+    }
+    const valid = Number.isInteger(result.exitCode) && result.exitCode >= 0;
+    return {
+      ...command,
+      status: valid ? (result.exitCode === 0 ? 'passed' : 'failed') : 'blocked',
+      exitCode: result.exitCode,
+      durationMs: result.durationMs,
+      ...(result.profilePath ? { profilePath: result.profilePath } : {}),
+      ...(valid && result.exitCode !== 0 ? { diagnostic: failureDiagnostic(result, secrets) } : {}),
+    };
+  } catch (error) {
+    // The profiler attaches captures to infrastructure errors too. Publish
+    // only typed metadata and the same redacted byte tails as nonzero exits;
+    // a stopped child remains blocked even if its actual exit code was zero.
+    return {
+      ...command,
+      status: 'blocked',
+      reason: ['timeout', 'cancelled', 'invalid_output', 'profiler_contract'].includes(error.code)
+        ? error.code
+        : 'command_error',
+      exitCode: Number.isInteger(error.exitCode) && error.exitCode >= 0 ? error.exitCode : null,
+      durationMs:
+        Number.isFinite(error.durationMs) && error.durationMs >= 0 ? error.durationMs : performance.now() - start,
+      ...(typeof error.outputTruncated === 'boolean' ? { outputTruncated: error.outputTruncated } : {}),
+      ...(typeof error.profilePath === 'string' && error.profilePath.length <= 4096
+        ? { profilePath: redactDiagnosticOutput(error.profilePath, secrets) }
+        : {}),
+      ...(typeof error.stdout === 'string' || typeof error.stderr === 'string'
+        ? { diagnostic: failureDiagnostic(error, secrets) }
+        : {}),
+    };
+  }
+}
+
 export async function runCi(options, dependencies = {}) {
   const plan = await planCi(options, dependencies),
     receipts = [],
@@ -325,6 +399,7 @@ export async function runCi(options, dependencies = {}) {
     env: workerEnvironment(),
     signal: options.signal,
     timeoutMs: CI_COMMAND_TIMEOUT_MS,
+    evidenceDir,
   };
   const secrets = Object.fromEntries(Object.entries(process.env).filter(([name]) => !(name in common.env)));
   if (options.signal?.aborted)
@@ -356,86 +431,7 @@ export async function runCi(options, dependencies = {}) {
   }
   for (const command of plan.commands) {
     if (options.signal?.aborted) break;
-    const start = performance.now();
-    try {
-      let result;
-      if (options.profile || !dependencies.execute) {
-        const profile = dependencies.runProfiledCommand ?? (await import('./ci-profiler.mjs')).runProfiledCommand;
-        if (typeof profile !== 'function') throw fail('profiler_contract');
-        const args = [...command.args];
-        if (options.profile && command.phase === 'tests') {
-          const reporter = new URL('../scripts/ci-reporter.mjs', import.meta.url);
-          // Installed packages may omit development scripts; missing reporter
-          // leaves test-file observations unknown rather than inventing timings.
-          try {
-            await access(reporter);
-            args.splice(
-              1,
-              0,
-              `--test-reporter=${reporter.href}`,
-              '--test-reporter=tap',
-              '--test-reporter-destination=stdout',
-              '--test-reporter-destination=stdout',
-            );
-          } catch (error) {
-            if (error.code !== 'ENOENT') throw error;
-          }
-        }
-        const phase = { syntax: 'quality', tests: 'unit', fullcheck: 'integration', 'package-smoke': 'package' }[
-          command.phase
-        ];
-        result = await profile({
-          ...command,
-          args,
-          ...common,
-          redactions: secrets,
-          phase,
-          evidenceDir,
-          tier: plan.tier,
-        });
-      } else {
-        const observation = await (dependencies.execute ?? execute)(command.command, command.args, {
-          ...common,
-          allowFailure: true,
-        });
-        result = {
-          exitCode: observation.code,
-          durationMs: performance.now() - start,
-          stdout: observation.stdout,
-          stderr: observation.stderr,
-        };
-      }
-      const valid = Number.isInteger(result.exitCode) && result.exitCode >= 0;
-      receipts.push({
-        ...command,
-        status: valid ? (result.exitCode === 0 ? 'passed' : 'failed') : 'blocked',
-        exitCode: result.exitCode,
-        durationMs: result.durationMs,
-        ...(result.profilePath ? { profilePath: result.profilePath } : {}),
-        ...(valid && result.exitCode !== 0 ? { diagnostic: failureDiagnostic(result, secrets) } : {}),
-      });
-    } catch (error) {
-      // The profiler attaches captures to infrastructure errors too. Publish
-      // only typed metadata and the same redacted byte tails as nonzero exits;
-      // a stopped child remains blocked even if its actual exit code was zero.
-      receipts.push({
-        ...command,
-        status: 'blocked',
-        reason: ['timeout', 'cancelled', 'invalid_output', 'profiler_contract'].includes(error.code)
-          ? error.code
-          : 'command_error',
-        exitCode: Number.isInteger(error.exitCode) && error.exitCode >= 0 ? error.exitCode : null,
-        durationMs:
-          Number.isFinite(error.durationMs) && error.durationMs >= 0 ? error.durationMs : performance.now() - start,
-        ...(typeof error.outputTruncated === 'boolean' ? { outputTruncated: error.outputTruncated } : {}),
-        ...(typeof error.profilePath === 'string' && error.profilePath.length <= 4096
-          ? { profilePath: redactDiagnosticOutput(error.profilePath, secrets) }
-          : {}),
-        ...(typeof error.stdout === 'string' || typeof error.stderr === 'string'
-          ? { diagnostic: failureDiagnostic(error, secrets) }
-          : {}),
-      });
-    }
+    receipts.push(await executeCiCommand(command, options, plan, common, secrets, dependencies));
     if (options.signal?.aborted) break;
   }
   if (plan.security && !options.signal?.aborted) {

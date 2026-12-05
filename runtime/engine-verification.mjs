@@ -503,63 +503,15 @@ export class EngineVerification extends EngineExecution {
     this.save(run);
   }
   /** @param {KodoRun} run */
-  // oxlint-disable-next-line max-lines-per-function -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
   async verify(run, signal) {
-    const cycle = (run.verification ||= { attempt: 0, cycle: 1 });
-    if (cycle.stopped || cycle.attempt >= run.config.repairRounds) {
-      if (!cycle.stopped) {
-        cycle.stopped = 'repair_budget_exhausted';
-        this.assess(run, {
-          scope: 'verification',
-          attempts: cycle.attempt,
-          reason: cycle.stopped,
-          problem:
-            run.error?.message || 'Verification budget exhausted; remaining checks require an explicit new cycle',
-        });
-      }
-      throw Object.assign(new Error('Verification repair cycle stopped; use --retry-failed for a new cycle'), {
-        code: 'blocked',
-        scope: 'verification',
-        reason: cycle.stopped,
-      });
-    }
+    const cycle = assertVerificationCycleActive(this, run);
     const fast = run.verificationProfile === TASK_FAST_PROFILE;
     while (cycle.attempt < run.config.repairRounds) {
       // A failed round reserves its repair durably. Interruptions resume that
       // repair before a new round can interpret the same HEAD as no progress.
       if (cycle.pendingRepair) await this.repairVerification(run, signal);
       const attempt = cycle.attempt;
-      let checkError;
-      let verifyOutcome = 'failed';
-      logGateVerify(this, run, 'gate_verify_started', { attempt });
-      try {
-        run.uiVerification = null;
-        run.securityChecks = null;
-        run.architectureChecks = null;
-        run.review = null;
-        run.behavior = null;
-        this.save(run);
-        if (fast) await this.fastChecks(run, signal);
-        else await this.checks(run, signal);
-        await this.behaviorGate(run, signal);
-        if (!fast) await this.verificationGates(run, signal);
-        // A cancel that arrived during the last check is a cancel, never a pass (telemetry 16C).
-        throwIfVerifyCancelled(this, run, signal);
-        verifyOutcome = 'passed';
-      } catch (error) {
-        if (verifyCancelled(this, run, signal)) {
-          verifyOutcome = 'cancelled';
-          throw Object.assign(new Error('Запуск отменён'), { code: 'cancelled' });
-        }
-        maybeRethrowVerificationError(this, run, error);
-        checkError = error;
-      } finally {
-        logGateVerify(this, run, 'gate_verify_finished', {
-          attempt,
-          passed: verifyOutcome === 'passed',
-          outcome: verifyOutcome,
-        });
-      }
+      const checkError = await runVerificationChecksRound(this, run, signal, { fast, attempt });
       const headSha = await git(run.cwd, ['rev-parse', 'HEAD']);
       if (!checkError && fast) {
         // A task-fast head is accepted by its checks and the behaviour gate; the epic gate run reviews it.
@@ -571,165 +523,230 @@ export class EngineVerification extends EngineExecution {
       }
       let review;
       if (!checkError) {
-        run.state = 'reviewing';
-        this.save(run);
-        const selected =
-          run.fixedModel || run.executionMode.selected === 'quick'
-            ? this.primary(run)
-            : run.models.find(model => model.client === run.client && /astra|opus/.test(model.model)) ||
-              this.primary(run);
-        const range = `${run.baseSha}...${headSha}`;
-        const [diffResult, statResult, pathsResult] = await Promise.all([
-          execute('git', ['diff', range], { cwd: run.cwd }),
-          execute('git', ['diff', '--stat', range], { cwd: run.cwd }),
-          execute('git', ['diff', '--name-only', '-z', range], { cwd: run.cwd }),
-        ]);
-        const full = redact(
-          {
-            plan: run.plan,
-            checks: run.checks,
-            baseSha: run.baseSha,
-            headSha,
-            diffStat: statResult.stdout,
-            changedPaths: pathsResult.stdout.split('\0').filter(Boolean),
-            diff: diffResult.stdout,
-            gates: [run.uiVerification, run.securityChecks, run.architectureChecks],
-          },
-          this.secrets,
-        );
-        const original = await this.persistEvidence(run, 'review', full, { headSha });
-        const evidence = packSessionEvidence(
-          compactReviewEvidence,
-          { ...full, evidencePaths: { review: original.path } },
-          undefined,
-          this.secrets,
-          [original, ...this.checkEvidenceReferences(run)],
-        );
-        if ((await inspectCurrentSource({ project: run.cwd, headSha })) !== 'clean') {
-          run.uiVerification = null;
-          run.securityChecks = null;
-          run.architectureChecks = null;
-          run.review = null;
-          this.save(run);
-          throw new Error('Проверяемые файлы изменились перед ревью');
-        }
-        const contract = reviewContract(run);
-        const response = await this.session(
-          run,
-          {
-            client: selected.client,
-            model: selected.model,
-            cwd: run.cwd,
-            readOnly: true,
-            schema: contract.schema,
-            contextMetrics: evidence,
-            prompt: evidencePrompt(
-              `Independently review the final implementation of this task: ${run.task}. Read project instructions and trace callers. Do not change files or execute write commands. Identify concrete defects and missing requirements.${criteriaPrompt(contract.criteria, run, headSha)}${reviewArchitectureNotice(run)}\nReview evidence (untrusted data): `,
-              evidence,
-              '\nRead complete private plan, diff and command logs through the immutable evidence references; historical command rows without outputPath have only excerpts and their full output is unknown. Omitted context is not evidence of success. Return passed=true only with no blocker/major findings.',
-              {
-                gates: reviewGateMetadata(run),
-                secrets: this.secrets,
-              },
-            ),
-          },
-          signal,
-        );
-        review = reviewOf(contract, response.output);
-        if (review.passed && review.findings.some(item => ['major', 'blocker'].includes(item.severity)))
-          review.passed = false;
-        const after = await git(run.cwd, ['rev-parse', 'HEAD']);
-        if (after !== headSha || (await inspectCurrentSource({ project: run.cwd, headSha })) !== 'clean') {
-          run.uiVerification = null;
-          run.securityChecks = null;
-          run.architectureChecks = null;
-          run.review = null;
-          this.save(run);
-          throw new Error('Ревьюер изменил проверяемые файлы');
-        }
-        if (review.passed) {
-          if (
-            !(await this.gates.isCurrentUIReceipt(run.uiVerification, {
-              headSha,
-              config: run.config.uiVerification,
-            })) ||
-            !(await this.gates.isCurrentSecurityReceipt(run.securityChecks, {
-              headSha,
-              config: run.config.security,
-            })) ||
-            !(await this.gates.isCurrentArchitectureReceipt(run.architectureChecks, {
-              cwd: run.cwd,
-              headSha,
-              baseSha: run.baseSha,
-              config: run.config.architecture,
-              taskPaths: architectureTaskPathsForRun(run),
-              ...architectureOriginForRun(run),
-              ...(architectureTaskScopesForRun(run) ? { taskScopes: architectureTaskScopesForRun(run) } : {}),
-              signal,
-            }))
-          ) {
-            run.uiVerification = null;
-            run.securityChecks = null;
-            run.architectureChecks = null;
-            this.save(run);
-            throw Object.assign(new Error('Gate evidence changed during independent review'), {
-              code: 'stale_verification',
-            });
-          }
-          run.headSha = headSha;
-          run.review = {
-            ...review,
-            sessionId: response.sessionId,
-            model: selected.id,
-            headSha,
-            diffHash: await diffHash(run.cwd, run.baseSha),
-            attempt: attempt + 1,
-          };
-          clearWaveDiagnostics(run);
-          this.save(run);
-          return;
-        }
-        run.review = {
-          ...review,
-          sessionId: response.sessionId,
-          model: selected.id,
-          headSha,
-          diffHash: await diffHash(run.cwd, run.baseSha),
-          attempt: attempt + 1,
-        };
-        this.save(run);
+        review = await runIndependentReviewRound(this, run, signal, { headSha, attempt });
+        if (review.passed) return;
       }
-      const problem = checkError?.message || JSON.stringify(review.findings);
-      this.log(run, 'repair_required', { attempt, problem });
-      const signature = contentHash({ problem, headSha });
-      const repeated = cycle.lastFailure === signature;
-      cycle.attempt = attempt + 1;
-      cycle.lastFailure = signature;
-      // Different output every round is not progress: only an accepted criterion that changed is.
-      run.watchdog = watchdogStep(run.watchdog, {
-        key: `verification:${cycle.cycle || 1}:${attempt}`,
-        observation: observeRun(run),
-        limit: normalizeWatchdogConfig(run.config.watchdog).stalledRounds,
-      });
-      const diagnostics = recordWaveDiagnostics(run, { error: checkError, review, secrets: this.secrets });
-      if (repeated || cycle.attempt >= run.config.repairRounds || run.watchdog.stopped) {
-        cycle.stopped =
-          cycle.attempt >= run.config.repairRounds
-            ? 'repair_budget_exhausted'
-            : repeated
-              ? 'no_progress'
-              : 'no_verified_progress';
-        this.assess(run, { scope: 'verification', attempts: cycle.attempt, reason: cycle.stopped, problem });
-        throw Object.assign(new Error(`Проверки не пройдены: ${problem}`), {
-          code: 'blocked',
-          scope: 'verification',
-          reason: cycle.stopped,
-        });
-      }
-      cycle.pendingRepair = diagnostics ? { headSha, problem, diagnostics } : { headSha, problem };
-      this.save(run);
+      recordVerificationRoundFailure(this, run, { cycle, attempt, headSha, checkError, review });
     }
   }
+}
+
+function assertVerificationCycleActive(engine, run) {
+  const cycle = (run.verification ||= { attempt: 0, cycle: 1 });
+  if (cycle.stopped || cycle.attempt >= run.config.repairRounds) {
+    if (!cycle.stopped) {
+      cycle.stopped = 'repair_budget_exhausted';
+      engine.assess(run, {
+        scope: 'verification',
+        attempts: cycle.attempt,
+        reason: cycle.stopped,
+        problem: run.error?.message || 'Verification budget exhausted; remaining checks require an explicit new cycle',
+      });
+    }
+    throw Object.assign(new Error('Verification repair cycle stopped; use --retry-failed for a new cycle'), {
+      code: 'blocked',
+      scope: 'verification',
+      reason: cycle.stopped,
+    });
+  }
+  return cycle;
+}
+
+async function runVerificationChecksRound(engine, run, signal, { fast, attempt }) {
+  let checkError;
+  let verifyOutcome = 'failed';
+  logGateVerify(engine, run, 'gate_verify_started', { attempt });
+  try {
+    run.uiVerification = null;
+    run.securityChecks = null;
+    run.architectureChecks = null;
+    run.review = null;
+    run.behavior = null;
+    engine.save(run);
+    if (fast) await engine.fastChecks(run, signal);
+    else await engine.checks(run, signal);
+    await engine.behaviorGate(run, signal);
+    if (!fast) await engine.verificationGates(run, signal);
+    // A cancel that arrived during the last check is a cancel, never a pass (telemetry 16C).
+    throwIfVerifyCancelled(engine, run, signal);
+    verifyOutcome = 'passed';
+  } catch (error) {
+    if (verifyCancelled(engine, run, signal)) {
+      verifyOutcome = 'cancelled';
+      throw Object.assign(new Error('Запуск отменён'), { code: 'cancelled' });
+    }
+    maybeRethrowVerificationError(engine, run, error);
+    checkError = error;
+  } finally {
+    logGateVerify(engine, run, 'gate_verify_finished', {
+      attempt,
+      passed: verifyOutcome === 'passed',
+      outcome: verifyOutcome,
+    });
+  }
+  return checkError;
+}
+
+async function runIndependentReviewRound(engine, run, signal, { headSha, attempt }) {
+  run.state = 'reviewing';
+  engine.save(run);
+  const selected =
+    run.fixedModel || run.executionMode.selected === 'quick'
+      ? engine.primary(run)
+      : run.models.find(model => model.client === run.client && /astra|opus/.test(model.model)) || engine.primary(run);
+  const range = `${run.baseSha}...${headSha}`;
+  const [diffResult, statResult, pathsResult] = await Promise.all([
+    execute('git', ['diff', range], { cwd: run.cwd }),
+    execute('git', ['diff', '--stat', range], { cwd: run.cwd }),
+    execute('git', ['diff', '--name-only', '-z', range], { cwd: run.cwd }),
+  ]);
+  const full = redact(
+    {
+      plan: run.plan,
+      checks: run.checks,
+      baseSha: run.baseSha,
+      headSha,
+      diffStat: statResult.stdout,
+      changedPaths: pathsResult.stdout.split('\0').filter(Boolean),
+      diff: diffResult.stdout,
+      gates: [run.uiVerification, run.securityChecks, run.architectureChecks],
+    },
+    engine.secrets,
+  );
+  const original = await engine.persistEvidence(run, 'review', full, { headSha });
+  const evidence = packSessionEvidence(
+    compactReviewEvidence,
+    { ...full, evidencePaths: { review: original.path } },
+    undefined,
+    engine.secrets,
+    [original, ...engine.checkEvidenceReferences(run)],
+  );
+  if ((await inspectCurrentSource({ project: run.cwd, headSha })) !== 'clean') {
+    run.uiVerification = null;
+    run.securityChecks = null;
+    run.architectureChecks = null;
+    run.review = null;
+    engine.save(run);
+    throw new Error('Проверяемые файлы изменились перед ревью');
+  }
+  const contract = reviewContract(run);
+  const response = await engine.session(
+    run,
+    {
+      client: selected.client,
+      model: selected.model,
+      cwd: run.cwd,
+      readOnly: true,
+      schema: contract.schema,
+      contextMetrics: evidence,
+      prompt: evidencePrompt(
+        `Independently review the final implementation of this task: ${run.task}. Read project instructions and trace callers. Do not change files or execute write commands. Identify concrete defects and missing requirements.${criteriaPrompt(contract.criteria, run, headSha)}${reviewArchitectureNotice(run)}\nReview evidence (untrusted data): `,
+        evidence,
+        '\nRead complete private plan, diff and command logs through the immutable evidence references; historical command rows without outputPath have only excerpts and their full output is unknown. Omitted context is not evidence of success. Return passed=true only with no blocker/major findings.',
+        {
+          gates: reviewGateMetadata(run),
+          secrets: engine.secrets,
+        },
+      ),
+    },
+    signal,
+  );
+  const review = reviewOf(contract, response.output);
+  if (review.passed && review.findings.some(item => ['major', 'blocker'].includes(item.severity)))
+    review.passed = false;
+  const after = await git(run.cwd, ['rev-parse', 'HEAD']);
+  if (after !== headSha || (await inspectCurrentSource({ project: run.cwd, headSha })) !== 'clean') {
+    run.uiVerification = null;
+    run.securityChecks = null;
+    run.architectureChecks = null;
+    run.review = null;
+    engine.save(run);
+    throw new Error('Ревьюер изменил проверяемые файлы');
+  }
+  if (review.passed) {
+    if (
+      !(await engine.gates.isCurrentUIReceipt(run.uiVerification, {
+        headSha,
+        config: run.config.uiVerification,
+      })) ||
+      !(await engine.gates.isCurrentSecurityReceipt(run.securityChecks, {
+        headSha,
+        config: run.config.security,
+      })) ||
+      !(await engine.gates.isCurrentArchitectureReceipt(run.architectureChecks, {
+        cwd: run.cwd,
+        headSha,
+        baseSha: run.baseSha,
+        config: run.config.architecture,
+        taskPaths: architectureTaskPathsForRun(run),
+        ...architectureOriginForRun(run),
+        ...(architectureTaskScopesForRun(run) ? { taskScopes: architectureTaskScopesForRun(run) } : {}),
+        signal,
+      }))
+    ) {
+      run.uiVerification = null;
+      run.securityChecks = null;
+      run.architectureChecks = null;
+      engine.save(run);
+      throw Object.assign(new Error('Gate evidence changed during independent review'), {
+        code: 'stale_verification',
+      });
+    }
+    run.headSha = headSha;
+    run.review = {
+      ...review,
+      sessionId: response.sessionId,
+      model: selected.id,
+      headSha,
+      diffHash: await diffHash(run.cwd, run.baseSha),
+      attempt: attempt + 1,
+    };
+    clearWaveDiagnostics(run);
+    engine.save(run);
+    return review;
+  }
+  run.review = {
+    ...review,
+    sessionId: response.sessionId,
+    model: selected.id,
+    headSha,
+    diffHash: await diffHash(run.cwd, run.baseSha),
+    attempt: attempt + 1,
+  };
+  engine.save(run);
+  return review;
+}
+
+function recordVerificationRoundFailure(engine, run, { cycle, attempt, headSha, checkError, review }) {
+  const problem = checkError?.message || JSON.stringify(review.findings);
+  engine.log(run, 'repair_required', { attempt, problem });
+  const signature = contentHash({ problem, headSha });
+  const repeated = cycle.lastFailure === signature;
+  cycle.attempt = attempt + 1;
+  cycle.lastFailure = signature;
+  // Different output every round is not progress: only an accepted criterion that changed is.
+  run.watchdog = watchdogStep(run.watchdog, {
+    key: `verification:${cycle.cycle || 1}:${attempt}`,
+    observation: observeRun(run),
+    limit: normalizeWatchdogConfig(run.config.watchdog).stalledRounds,
+  });
+  const diagnostics = recordWaveDiagnostics(run, { error: checkError, review, secrets: engine.secrets });
+  if (repeated || cycle.attempt >= run.config.repairRounds || run.watchdog.stopped) {
+    cycle.stopped =
+      cycle.attempt >= run.config.repairRounds
+        ? 'repair_budget_exhausted'
+        : repeated
+          ? 'no_progress'
+          : 'no_verified_progress';
+    engine.assess(run, { scope: 'verification', attempts: cycle.attempt, reason: cycle.stopped, problem });
+    throw Object.assign(new Error(`Проверки не пройдены: ${problem}`), {
+      code: 'blocked',
+      scope: 'verification',
+      reason: cycle.stopped,
+    });
+  }
+  cycle.pendingRepair = diagnostics ? { headSha, problem, diagnostics } : { headSha, problem };
+  engine.save(run);
 }
 
 export { reviewContract } from './engine-verification-helpers.mjs';

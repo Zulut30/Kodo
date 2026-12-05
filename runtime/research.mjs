@@ -169,26 +169,9 @@ function parseSearchHtml(html, source, query) {
   return items;
 }
 
-/**
- * @param {{ task?: string, reason?: string, budget?: number, cache?: any[], signal?: AbortSignal }} [request]
- * @param {{ secrets?: import('./security.mjs').Secrets, fetchImpl?: typeof fetch }} [deps]
- */
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export async function research(
-  { task, reason = 'initial', budget = 40, cache = [], signal } = {},
-  { secrets = {}, fetchImpl = fetch } = {},
-) {
-  if (typeof task !== 'string' || !task.trim())
-    throw new ProviderError('Для исследования нужна непустая задача', 'invalid_output');
-  if (!Number.isInteger(budget) || budget < 0 || budget > 1000)
-    throw new ProviderError('Некорректный бюджет исследования', 'invalid_output');
-  const normalizedTask = task.replace(/\s+/g, ' ').trim().slice(0, 250);
-  const cached = new Map(cache.map(item => [item.key, item]));
-  const items = [],
-    errors = [];
-  let requests = 0;
-  /** @type {{ source: string, key: string, html?: boolean, url: () => string, headers: () => Record<string, string> }[]} */
-  const jobs = [
+/** @returns {{ source: string, key: string, html?: boolean, url: () => string, headers: () => Record<string, string> }[]} */
+function buildResearchJobs(normalizedTask, secrets) {
+  return [
     {
       source: 'reddit',
       key: 'REDDIT_API_KEY',
@@ -219,7 +202,64 @@ export async function research(
       headers: () => ({}),
     })),
   ];
-  for (const job of jobs) {
+}
+
+async function fetchResearchJob(job, normalizedTask, { secrets, fetchImpl, signal }) {
+  if (job.html) {
+    const response = await fetchImpl(job.url(), {
+      method: 'GET',
+      headers: job.headers(),
+      signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(60000)]),
+    });
+    const body = await response.text();
+    if (!response.ok)
+      throw new ProviderError(
+        `Scrape.do HTTP ${response.status}`,
+        response.status === 401 || response.status === 403 ? 'auth' : response.status === 429 ? 'quota' : 'unavailable',
+      );
+    if (body.length > 4 * 1024 * 1024)
+      throw new ProviderError('Страница исследования слишком большая', 'invalid_output');
+    let parsed;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      /* Raw HTML fallback remains useful for alternate Scrape.do responses. */
+    }
+    if (parsed?.error || parsed?.success === false || parsed?.status === 'error')
+      throw classifyProviderFailure(parsed.message || parsed.error || 'Источник вернул ошибку', { secrets });
+    return parsed ? walkResults(parsed, job.source, normalizedTask) : parseSearchHtml(body, job.source, normalizedTask);
+  }
+  const result = await requestJson(job.url(), {
+    headers: job.headers(),
+    signal,
+    fetchImpl,
+    secrets,
+    retries: 0,
+    timeoutMs: 60000,
+  });
+  if (result.error || result.success === false || result.status === 'error')
+    throw classifyProviderFailure(result.message || result.error || 'Источник вернул ошибку', { secrets });
+  return walkResults(result, job.source, normalizedTask);
+}
+
+/**
+ * @param {{ task?: string, reason?: string, budget?: number, cache?: any[], signal?: AbortSignal }} [request]
+ * @param {{ secrets?: import('./security.mjs').Secrets, fetchImpl?: typeof fetch }} [deps]
+ */
+export async function research(
+  { task, reason = 'initial', budget = 40, cache = [], signal } = {},
+  { secrets = {}, fetchImpl = fetch } = {},
+) {
+  if (typeof task !== 'string' || !task.trim())
+    throw new ProviderError('Для исследования нужна непустая задача', 'invalid_output');
+  if (!Number.isInteger(budget) || budget < 0 || budget > 1000)
+    throw new ProviderError('Некорректный бюджет исследования', 'invalid_output');
+  const normalizedTask = task.replace(/\s+/g, ' ').trim().slice(0, 250);
+  const cached = new Map(cache.map(item => [item.key, item]));
+  const items = [],
+    errors = [];
+  let requests = 0;
+  for (const job of buildResearchJobs(normalizedTask, secrets)) {
     signal?.throwIfAborted();
     const key = createHash('sha256')
       .update(JSON.stringify(['research-v2', job.source, normalizedTask]))
@@ -239,59 +279,16 @@ export async function research(
     }
     requests++;
     try {
-      let found;
-      if (job.html) {
-        const response = await fetchImpl(job.url(), {
-          method: 'GET',
-          headers: job.headers(),
-          signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(60000)]),
-        });
-        const body = await response.text();
-        if (!response.ok)
-          throw new ProviderError(
-            `Scrape.do HTTP ${response.status}`,
-            response.status === 401 || response.status === 403
-              ? 'auth'
-              : response.status === 429
-                ? 'quota'
-                : 'unavailable',
-          );
-        if (body.length > 4 * 1024 * 1024)
-          throw new ProviderError('Страница исследования слишком большая', 'invalid_output');
-        let parsed;
-        try {
-          parsed = JSON.parse(body);
-        } catch {
-          /* Raw HTML fallback remains useful for alternate Scrape.do responses. */
-        }
-        if (parsed?.error || parsed?.success === false || parsed?.status === 'error')
-          throw classifyProviderFailure(parsed.message || parsed.error || 'Источник вернул ошибку', { secrets });
-        found = parsed
-          ? walkResults(parsed, job.source, normalizedTask)
-          : parseSearchHtml(body, job.source, normalizedTask);
-      } else {
-        const result = await requestJson(job.url(), {
-          headers: job.headers(),
-          signal,
-          fetchImpl,
-          secrets,
-          retries: 0,
-          timeoutMs: 60000,
-        });
-        if (result.error || result.success === false || result.status === 'error')
-          throw classifyProviderFailure(result.message || result.error || 'Источник вернул ошибку', { secrets });
-        found = walkResults(result, job.source, normalizedTask);
-      }
+      const found = await fetchResearchJob(job, normalizedTask, { secrets, fetchImpl, signal });
       const unique = [...new Map(found.map(item => [item.url, item])).values()];
-      const entry = {
+      cached.set(key, {
         key,
         source: job.source,
         query: normalizedTask,
         reason,
         items: unique,
         fetchedAt: new Date().toISOString(),
-      };
-      cached.set(key, entry);
+      });
       items.push(...unique);
     } catch (error) {
       if (signal?.aborted) throw signal.reason;

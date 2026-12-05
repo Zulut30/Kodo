@@ -539,3 +539,76 @@ test(
     await fx.assertUserUnchanged();
   },
 );
+
+test('Engine reports an explicit reason when MERGE_HEAD disappears during merge recovery', async t => {
+  const fx = await fixture(t, [node('A')], async () => {});
+  await completeTask(fx, 'A');
+  await writeFile(path.join(fx.run.cwd, 'A.txt'), 'incoming\n');
+  git(fx.run.cwd, 'add', '.');
+  git(fx.run.cwd, 'commit', '-m', 'Incoming conflict');
+  spawnSync('git', ['merge', '--no-ff', '--no-commit', fx.run.nodes.A.headSha], {
+    cwd: fx.run.cwd,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(git(fx.run.cwd, 'rev-parse', 'MERGE_HEAD'), fx.run.nodes.A.headSha);
+  const save = fx.engine.save.bind(fx.engine);
+  let aborted = false;
+  fx.engine.save = run => {
+    save(run);
+    if (!aborted && run.pendingMerge?.kind === 'node') {
+      aborted = true;
+      git(fx.run.cwd, 'merge', '--abort');
+    }
+  };
+  await assert.rejects(
+    fx.engine.integrateNode(fx.run, fx.run.plan.tasks[0]),
+    error => /MERGE_HEAD исчез до завершения слияния/.test(error.message) && !/:\s*(?:undefined)?$/.test(error.message),
+  );
+  await fx.assertUserUnchanged();
+});
+
+test('Engine reports an explicit reason when MERGE_HEAD disappears during synchronizeBase recovery', async t => {
+  const fx = await fixture(t, [node('A')], async () => {});
+  const dir = path.dirname(fx.project);
+  const remote = path.join(dir, 'remote.git');
+  git(dir, 'init', '--bare', '-b', 'main', remote);
+  git(fx.run.cwd, 'remote', 'add', 'origin', remote);
+  git(fx.run.cwd, 'push', 'origin', 'HEAD:main');
+  await writeFile(path.join(fx.run.cwd, 'A.txt'), 'local\n');
+  git(fx.run.cwd, 'add', '.');
+  git(fx.run.cwd, 'commit', '-m', 'Local work');
+  const localHead = git(fx.run.cwd, 'rev-parse', 'HEAD');
+  const upstream = path.join(dir, 'upstream');
+  git(dir, 'clone', remote, upstream);
+  git(upstream, 'config', 'user.name', 'Upstream');
+  git(upstream, 'config', 'user.email', 'upstream@example.invalid');
+  await writeFile(path.join(upstream, 'A.txt'), 'upstream\n');
+  git(upstream, 'add', '.');
+  git(upstream, 'commit', '-m', 'Upstream change');
+  git(upstream, 'push', 'origin', 'HEAD:main');
+  git(fx.run.cwd, 'fetch', 'origin', 'main');
+  const remoteBase = git(fx.run.cwd, 'rev-parse', 'origin/main');
+  spawnSync('git', ['merge', '--no-edit', remoteBase], {
+    cwd: fx.run.cwd,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  assert.equal(git(fx.run.cwd, 'rev-parse', 'MERGE_HEAD'), remoteBase);
+  fx.run.config.baseBranch = 'main';
+  fx.run.headSha = localHead;
+  const save = fx.engine.save.bind(fx.engine);
+  let aborted = false;
+  fx.engine.save = run => {
+    save(run);
+    if (!aborted && run.pendingMerge?.kind === 'base') {
+      aborted = true;
+      git(fx.run.cwd, 'merge', '--abort');
+    }
+  };
+  await assert.rejects(
+    fx.engine.synchronizeBase(fx.run),
+    error => /MERGE_HEAD исчез до завершения слияния/.test(error.message) && !/:\s*(?:undefined)?$/.test(error.message),
+  );
+  await fx.assertUserUnchanged();
+});

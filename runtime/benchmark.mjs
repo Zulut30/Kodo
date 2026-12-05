@@ -444,9 +444,115 @@ async function probe(manifest, context) {
   return true;
 }
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
+function wrapTrialProvider(provider, cell, options, env, save) {
+  const wrapped = { ...provider };
+  wrapped.runSession = async request => {
+    if (request.client !== options.client || request.model !== cell.model)
+      throw Object.assign(new Error('Fixed model boundary violated'), { code: 'fixed_model' });
+    const start = performance.now();
+    let nativeResult;
+    // A killed coordinator cannot run finally. Record the attempt before the
+    // native boundary; an interrupted receipt keeps unknown usage/time rather
+    // than silently dropping the attempt from the resumed aggregate.
+    const sessionIndex = cell.sessions.length;
+    cell.sessions.push({
+      durationMs: null,
+      toolSteps: null,
+      nativeRequestCount: null,
+      usage: normalizeUsage(options.client),
+    });
+    await save();
+    try {
+      nativeResult = await nativeSession(provider, { ...request, env });
+      if (nativeResult?.model && nativeResult.model !== cell.model)
+        throw Object.assign(new Error('Reported model differs'), { code: 'fixed_model' });
+      if (modelName(nativeResult?.model) && !cell.reportedModels.includes(nativeResult.model))
+        cell.reportedModels.push(nativeResult.model);
+      return nativeResult;
+    } catch (error) {
+      nativeResult ||= error;
+      throw error;
+    } finally {
+      cell.sessions[sessionIndex] = safeMetrics(options.client, nativeResult, performance.now() - start);
+      await save();
+    }
+  };
+  for (const [name, key] of [
+    ['analyzeGemini', 'analysis'],
+    ['decideJev', 'routing'],
+    ['discoverProviders', 'discovery'],
+  ])
+    if (provider[name])
+      wrapped[name] = async (...args) => {
+        cell.logicalCalls[key]++;
+        await save();
+        return provider[name](...args);
+      };
+  return wrapped;
+}
+
+async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, options, setCwd) {
+  const { account, secrets, Engine, Store, save, signal } = context;
+  const store = trialStore(new Store(path.join(home, 'state'), secrets), account);
+  const forbidden = async () => {
+    throw new Error('Benchmark delivery is forbidden');
+  };
+  try {
+    const engine = new Engine({
+      store,
+      secrets,
+      provider: wrapped,
+      ...(context.researcher ? { researcher: context.researcher } : {}),
+      delivery: {
+        deliver: forbidden,
+        releasePackage: forbidden,
+        prepareReleaseVersion: forbidden,
+        reconcileDelivery: forbidden,
+      },
+    });
+    if (!cell.engineRunId) {
+      const run = await engine.create(fixture.prompt, {
+        project,
+        client: options.client,
+        model: cell.model,
+        mode: options.mode,
+        providers: 'current',
+        delivery: 'none',
+      });
+      // Engine.create ordinarily honors KODO_WORKTREE_HOME. Benchmarks must
+      // keep ALL of their worktrees inside this trial even on a desktop host
+      // with a global override. Persist through Engine's existing state port.
+      if (run.worktreeRoot) {
+        const worktreeRoot = path.join(home, 'worktrees', run.id);
+        store.updateRun(run.id, { worktreeRoot, cwd: path.join(worktreeRoot, 'integration') });
+      }
+      cell.engineRunId = run.id;
+      await save();
+    }
+    let cwd = store.getRun(cell.engineRunId).cwd || project;
+    setCwd(cwd);
+    const result = await engine.run(cell.engineRunId, { signal, resumeCancelled: true });
+    if (result.metrics?.coordinatorLogicalCalls && typeof result.metrics.coordinatorLogicalCalls === 'object') {
+      cell.engineLogicalCalls = Object.fromEntries(
+        ['assessment', 'analysis', 'research', 'routing', 'discovery'].map(key => [
+          key,
+          count(result.metrics.coordinatorLogicalCalls[key]),
+        ]),
+      );
+    }
+    cwd = result.cwd || project;
+    setCwd(cwd);
+    // The real Engine uses <state>-worktrees. Never evaluate a caller's repo.
+    if (!path.resolve(cwd).startsWith(path.resolve(home) + path.sep)) throw new Error('Engine workspace escaped trial');
+    cell.researchRequests = count(result.research?.requests);
+    return { cwd, fault: result.state !== 'succeeded' ? failure(result.error || { code: 'blocked' }, signal) : null };
+  } finally {
+    store.close();
+  }
+}
+
 async function trial(cell, manifest, context) {
-  const { directory, provider, account, secrets, Engine, Store, save, signal } = context,
+  const { directory, provider, account, save, signal } = context,
     { options } = manifest.identity;
   const fixture = defaultFixtures.find(item => item.id === cell.fixture);
   for (const previous of cell.attempts)
@@ -459,11 +565,10 @@ async function trial(cell, manifest, context) {
   cell.attempts.push(attempt);
   await save();
   const started = performance.now();
-  let store, result, cwd, fault;
+  let cwd, fault;
   try {
     signal?.throwIfAborted();
-    const trialRoot = path.join(directory, 'trials', cell.trialId);
-    await mkdir(trialRoot, { recursive: true, mode: 0o700 });
+    await mkdir(path.join(directory, 'trials', cell.trialId), { recursive: true, mode: 0o700 });
     // An interrupted Kodo trial resumes ONLY its own Engine state. A plain
     // retry is a fresh session/repo, never --last or another cell's history.
     if (!cell.workspace || cell.condition === 'plain') {
@@ -487,49 +592,7 @@ async function trial(cell, manifest, context) {
       project = path.join(home, 'project');
     const env = environment(path.join(home, 'native-cache'));
     await mkdir(env.NPM_CONFIG_CACHE, { recursive: true });
-    const wrapped = { ...provider };
-    wrapped.runSession = async request => {
-      if (request.client !== options.client || request.model !== cell.model)
-        throw Object.assign(new Error('Fixed model boundary violated'), { code: 'fixed_model' });
-      const start = performance.now();
-      let nativeResult;
-      // A killed coordinator cannot run finally. Record the attempt before the
-      // native boundary; an interrupted receipt keeps unknown usage/time rather
-      // than silently dropping the attempt from the resumed aggregate.
-      const sessionIndex = cell.sessions.length;
-      cell.sessions.push({
-        durationMs: null,
-        toolSteps: null,
-        nativeRequestCount: null,
-        usage: normalizeUsage(options.client),
-      });
-      await save();
-      try {
-        nativeResult = await nativeSession(provider, { ...request, env });
-        if (nativeResult?.model && nativeResult.model !== cell.model)
-          throw Object.assign(new Error('Reported model differs'), { code: 'fixed_model' });
-        if (modelName(nativeResult?.model) && !cell.reportedModels.includes(nativeResult.model))
-          cell.reportedModels.push(nativeResult.model);
-        return nativeResult;
-      } catch (error) {
-        nativeResult ||= error;
-        throw error;
-      } finally {
-        cell.sessions[sessionIndex] = safeMetrics(options.client, nativeResult, performance.now() - start);
-        await save();
-      }
-    };
-    for (const [name, key] of [
-      ['analyzeGemini', 'analysis'],
-      ['decideJev', 'routing'],
-      ['discoverProviders', 'discovery'],
-    ])
-      if (provider[name])
-        wrapped[name] = async (...args) => {
-          cell.logicalCalls[key]++;
-          await save();
-          return provider[name](...args);
-        };
+    const wrapped = wrapTrialProvider(provider, cell, options, env, save);
     cwd = project;
     if (cell.condition === 'plain') {
       await accountLease(
@@ -547,61 +610,10 @@ async function trial(cell, manifest, context) {
           }),
         signal,
       );
-      result = { state: 'succeeded' };
-    } else {
-      store = trialStore(new Store(path.join(home, 'state'), secrets), account);
-      const forbidden = async () => {
-        throw new Error('Benchmark delivery is forbidden');
-      };
-      const engine = new Engine({
-        store,
-        secrets,
-        provider: wrapped,
-        ...(context.researcher ? { researcher: context.researcher } : {}),
-        delivery: {
-          deliver: forbidden,
-          releasePackage: forbidden,
-          prepareReleaseVersion: forbidden,
-          reconcileDelivery: forbidden,
-        },
-      });
-      if (!cell.engineRunId) {
-        const run = await engine.create(fixture.prompt, {
-          project,
-          client: options.client,
-          model: cell.model,
-          mode: options.mode,
-          providers: 'current',
-          delivery: 'none',
-        });
-        // Engine.create ordinarily honors KODO_WORKTREE_HOME. Benchmarks must
-        // keep ALL of their worktrees inside this trial even on a desktop host
-        // with a global override. Persist through Engine's existing state port.
-        if (run.worktreeRoot) {
-          const worktreeRoot = path.join(home, 'worktrees', run.id);
-          store.updateRun(run.id, { worktreeRoot, cwd: path.join(worktreeRoot, 'integration') });
-        }
-        cell.engineRunId = run.id;
-        await save();
-      }
-      cwd = store.getRun(cell.engineRunId).cwd || project;
-      result = await engine.run(cell.engineRunId, { signal, resumeCancelled: true });
-      if (result.metrics?.coordinatorLogicalCalls && typeof result.metrics.coordinatorLogicalCalls === 'object') {
-        cell.engineLogicalCalls = Object.fromEntries(
-          ['assessment', 'analysis', 'research', 'routing', 'discovery'].map(key => [
-            key,
-            count(result.metrics.coordinatorLogicalCalls[key]),
-          ]),
-        );
-      }
-      cwd = result.cwd || project;
-      const resolved = path.resolve(cwd),
-        expectedRoot = path.resolve(home);
-      // The real Engine uses <state>-worktrees. Never evaluate a caller's repo.
-      if (!resolved.startsWith(expectedRoot + path.sep)) throw new Error('Engine workspace escaped trial');
-      cell.researchRequests = count(result.research?.requests);
-      if (result.state !== 'succeeded') fault = failure(result.error || { code: 'blocked' }, signal);
-    }
+    } else
+      ({ cwd, fault } = await runKodoTrialCell(cell, fixture, home, project, wrapped, context, options, nextCwd => {
+        cwd = nextCwd;
+      }));
     if (signal?.aborted) fault = { code: 'cancelled' };
     if (fault && pendingCodes.has(fault.code)) throw Object.assign(new Error('Trial paused'), fault);
     const checked = await evaluateFixture({ fixture, cwd, baseline: cell.baseline });
@@ -646,7 +658,6 @@ async function trial(cell, manifest, context) {
   } finally {
     attempt.durationMs = performance.now() - started;
     cell.wallMs += attempt.durationMs;
-    if (store) store.close();
     await save();
   }
 }

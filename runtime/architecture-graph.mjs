@@ -195,101 +195,47 @@ async function sources(project, entries) {
   return result;
 }
 
-/** An immutable graph, independent of checkout HEAD/cleanliness (the runner owns that fence). */
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-export async function readArchitectureGraph({ project, headSha, policy }) {
-  if (typeof project !== 'string' || !project || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(headSha || ''))
-    throw failure('arguments');
-  try {
-    await noLinks(path.resolve(project));
-    project = await realpath(path.resolve(project));
-  } catch {
-    throw failure('unsafe_path');
-  }
-  const root = path.resolve(utf8(await git(project, ['rev-parse', '--show-toplevel'])).trim());
-  try {
-    await noLinks(root);
-    if ((await realpath(root)) !== project) throw failure('unsafe_path');
-  } catch {
-    throw failure('unsafe_path');
-  }
-  // B owns policy normalization; defensively guard all paths before using it.
-  policy = canonical(policy);
-  if (policy.schemaVersion === 2 && policy.language === 'rust') {
-    if (!Array.isArray(policy.productRoots) || !policy.productRoots.length || !Array.isArray(policy.layers))
-      throw failure('configuration');
-    if (policy.layers.length > 256) throw failure('scope_limit');
-    for (const file of [...policy.productRoots, ...(policy.protectedPaths ?? [])]) safePath(file);
-    const entries = await snapshot(project, headSha),
-      files = entries.map(({ path, mode, oid }) => ({ path, mode, oid }));
-    const regular = entry => entry.type === 'blob' && ['100644', '100755'].includes(entry.mode);
-    const treeUnsupported = entries
-      .filter(entry => !regular(entry))
-      .map(entry => ({
-        id: hash(['tree', entry.path, 'unsupported-tree-entry', null]),
-        scope: 'tree',
-        file: entry.path,
-        reason: 'unsupported-tree-entry',
-        offset: null,
-      }));
-    const isCargoMeta = file =>
-      file === 'Cargo.toml' ||
-      file.endsWith('/Cargo.toml') ||
-      file === '.cargo/config.toml' ||
-      file === '.cargo/config' ||
-      file.endsWith('/.cargo/config.toml') ||
-      file.endsWith('/.cargo/config');
-    const contents = await sources(
-      project,
-      entries.filter(entry => regular(entry) && isCargoMeta(entry.path)),
-    );
-    const { buildRustArchitectureGraph } = await import('./architecture-rust.mjs');
-    return buildRustArchitectureGraph({
-      headSha,
-      policy,
-      files,
-      contents,
-      treeUnsupported,
-      probeAlias: cargoPathAliasProbe(project),
-    });
-  }
-  if (
-    policy.schemaVersion !== 1 ||
-    !Array.isArray(policy.productRoots) ||
-    !policy.productRoots.length ||
-    !Array.isArray(policy.modules)
-  )
+const isRegularBlob = entry => entry.type === 'blob' && ['100644', '100755'].includes(entry.mode);
+
+async function readRustGraphSnapshot(project, headSha, policy) {
+  if (!Array.isArray(policy.productRoots) || !policy.productRoots.length || !Array.isArray(policy.layers))
     throw failure('configuration');
-  if (policy.modules.length > 256) throw failure('scope_limit');
-  for (const file of [
-    ...policy.productRoots,
-    policy.contracts,
-    ...policy.protectedPaths,
-    ...policy.modules.flatMap(module => [...module.roots, ...module.public]),
-  ])
-    safePath(file);
-  const product = file => policy.productRoots.some(root => within(file, root));
+  if (policy.layers.length > 256) throw failure('scope_limit');
+  for (const file of [...policy.productRoots, ...(policy.protectedPaths ?? [])]) safePath(file);
   const entries = await snapshot(project, headSha),
     files = entries.map(({ path, mode, oid }) => ({ path, mode, oid }));
-  const regular = entry => entry.type === 'blob' && ['100644', '100755'].includes(entry.mode);
-  const byPath = new Map(entries.map(entry => [entry.path, entry]));
+  const treeUnsupported = entries
+    .filter(entry => !isRegularBlob(entry))
+    .map(entry => ({
+      id: hash(['tree', entry.path, 'unsupported-tree-entry', null]),
+      scope: 'tree',
+      file: entry.path,
+      reason: 'unsupported-tree-entry',
+      offset: null,
+    }));
+  const isCargoMeta = file =>
+    file === 'Cargo.toml' ||
+    file.endsWith('/Cargo.toml') ||
+    file === '.cargo/config.toml' ||
+    file === '.cargo/config' ||
+    file.endsWith('/.cargo/config.toml') ||
+    file.endsWith('/.cargo/config');
   const contents = await sources(
     project,
-    entries.filter(
-      entry =>
-        regular(entry) &&
-        (entry.path === 'package.json' ||
-          entry.path.endsWith('/package.json') ||
-          (product(entry.path) && javascript(entry.path))),
-    ),
+    entries.filter(entry => isRegularBlob(entry) && isCargoMeta(entry.path)),
   );
-  const unsupported = new Map();
-  const unknown = (scope, file, reason, offset = null) => {
-    const id = hash([scope, file, reason, offset]);
-    unsupported.set(id, { id, scope, file, reason, offset });
-    if (unsupported.size > 10000) throw failure('scope_limit');
-  };
-  for (const entry of entries) if (!regular(entry)) unknown('tree', entry.path, 'unsupported-tree-entry');
+  const { buildRustArchitectureGraph } = await import('./architecture-rust.mjs');
+  return buildRustArchitectureGraph({
+    headSha,
+    policy,
+    files,
+    contents,
+    treeUnsupported,
+    probeAlias: cargoPathAliasProbe(project),
+  });
+}
+
+function indexPackageManifests(contents) {
   const packages = [],
     names = new Map();
   for (const [file, bytes] of contents) {
@@ -310,12 +256,15 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
     }
   }
   packages.sort((a, b) => b.root.length - a.root.length || compare(a.root, b.root));
-  const owner = file => packages.find(pkg => !pkg.root || within(file, pkg.root));
+  return { names, owner: file => packages.find(pkg => !pkg.root || within(file, pkg.root)) };
+}
+
+function inspectProductNodes(entries, contents, policy, { product, owner, unknown }) {
   const nodes = new Map(),
     inspections = new Map();
   for (const entry of entries) {
     const file = entry.path;
-    if (!product(file) || !regular(entry)) continue;
+    if (!product(file) || !isRegularBlob(entry)) continue;
     if (
       executable(file) ||
       (/\.(?:mjs|js)$/i.test(file) && !javascript(file)) ||
@@ -359,6 +308,21 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
       if (item.reason === 'commonjs-exports') unknown('language', file, 'unsupported-language');
     }
   }
+  return { nodes, inspections };
+}
+
+function resolvePackageTarget(pkg, suffix) {
+  const packageExports = pkg.data.exports;
+  if (packageExports !== undefined) {
+    if (typeof packageExports === 'string' && !suffix) return packageExports;
+    if (packageExports && typeof packageExports === 'object' && !Array.isArray(packageExports))
+      return packageExports[suffix ? `.${suffix}` : '.'];
+    return undefined;
+  }
+  return suffix ? '.' + suffix : pkg.data.main || './index.js';
+}
+
+function createGraphResolver({ byPath, product, nodes, unsupported, names, owner, unknown }) {
   function local(candidate, file, offset) {
     try {
       safePath(candidate);
@@ -385,7 +349,7 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
       unknown('dependency', file, 'unresolved-import', offset);
       return null;
     }
-    if (!regular(byPath.get(target))) {
+    if (!isRegularBlob(byPath.get(target))) {
       unknown('dependency', file, 'unsafe-path', offset);
       return null;
     }
@@ -399,7 +363,7 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
     }
     return `file:${target}`;
   }
-  function resolve(specifier, file, offset) {
+  return function resolve(specifier, file, offset) {
     if (isBuiltin(specifier)) return `builtin:${specifier.replace(/^node:/, '')}`;
     if (/[\\%?#:\x00-\x1f\x7f*]/.test(specifier) || specifier.startsWith('/')) {
       unknown('dependency', file, specifier.startsWith('#') ? 'unsupported-package' : 'unsafe-path', offset);
@@ -422,17 +386,7 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
     }
     if (matches.length) {
       const pkg = matches[0],
-        suffix = specifier.slice(name.length),
-        packageExports = pkg.data.exports;
-      let target;
-      if (packageExports !== undefined)
-        target =
-          typeof packageExports === 'string' && !suffix
-            ? packageExports
-            : packageExports && typeof packageExports === 'object' && !Array.isArray(packageExports)
-              ? packageExports[suffix ? `.${suffix}` : '.']
-              : undefined;
-      else target = suffix ? '.' + suffix : pkg.data.main || './index.js';
+        target = resolvePackageTarget(pkg, specifier.slice(name.length));
       if (
         typeof target !== 'string' ||
         !target.startsWith('./') ||
@@ -459,7 +413,68 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
     }
     unknown('dependency', file, 'unresolved-import', offset);
     return null;
+  };
+}
+
+/** An immutable graph, independent of checkout HEAD/cleanliness (the runner owns that fence). */
+export async function readArchitectureGraph({ project, headSha, policy }) {
+  if (typeof project !== 'string' || !project || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(headSha || ''))
+    throw failure('arguments');
+  try {
+    await noLinks(path.resolve(project));
+    project = await realpath(path.resolve(project));
+  } catch {
+    throw failure('unsafe_path');
   }
+  const root = path.resolve(utf8(await git(project, ['rev-parse', '--show-toplevel'])).trim());
+  try {
+    await noLinks(root);
+    if ((await realpath(root)) !== project) throw failure('unsafe_path');
+  } catch {
+    throw failure('unsafe_path');
+  }
+  // B owns policy normalization; defensively guard all paths before using it.
+  policy = canonical(policy);
+  if (policy.schemaVersion === 2 && policy.language === 'rust') return readRustGraphSnapshot(project, headSha, policy);
+  if (
+    policy.schemaVersion !== 1 ||
+    !Array.isArray(policy.productRoots) ||
+    !policy.productRoots.length ||
+    !Array.isArray(policy.modules)
+  )
+    throw failure('configuration');
+  if (policy.modules.length > 256) throw failure('scope_limit');
+  for (const file of [
+    ...policy.productRoots,
+    policy.contracts,
+    ...policy.protectedPaths,
+    ...policy.modules.flatMap(module => [...module.roots, ...module.public]),
+  ])
+    safePath(file);
+  const product = file => policy.productRoots.some(root => within(file, root));
+  const entries = await snapshot(project, headSha),
+    files = entries.map(({ path, mode, oid }) => ({ path, mode, oid }));
+  const byPath = new Map(entries.map(entry => [entry.path, entry]));
+  const contents = await sources(
+    project,
+    entries.filter(
+      entry =>
+        isRegularBlob(entry) &&
+        (entry.path === 'package.json' ||
+          entry.path.endsWith('/package.json') ||
+          (product(entry.path) && javascript(entry.path))),
+    ),
+  );
+  const unsupported = new Map();
+  const unknown = (scope, file, reason, offset = null) => {
+    const id = hash([scope, file, reason, offset]);
+    unsupported.set(id, { id, scope, file, reason, offset });
+    if (unsupported.size > 10000) throw failure('scope_limit');
+  };
+  for (const entry of entries) if (!isRegularBlob(entry)) unknown('tree', entry.path, 'unsupported-tree-entry');
+  const { names, owner } = indexPackageManifests(contents);
+  const { nodes, inspections } = inspectProductNodes(entries, contents, policy, { product, owner, unknown });
+  const resolve = createGraphResolver({ byPath, product, nodes, unsupported, names, owner, unknown });
   const edges = [];
   for (const [file, inspection] of inspections)
     for (const dependency of inspection.dependencies) {
@@ -468,10 +483,9 @@ export async function readArchitectureGraph({ project, headSha, policy }) {
         to = resolve(specifier, file, offset);
       if (kind === 'require' || kind === 'require-resolve') unknown('language', file, 'unsupported-language');
       if (to && !nodes.has(to)) {
-        const kind = to.startsWith('builtin:') ? 'builtin' : 'external';
         nodes.set(to, {
           id: to,
-          kind,
+          kind: to.startsWith('builtin:') ? 'builtin' : 'external',
           path: null,
           module: null,
           layer: null,

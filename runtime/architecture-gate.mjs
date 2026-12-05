@@ -351,57 +351,54 @@ export function architectureTaskPathsForRun(run) {
  *   `incomplete` entry so Rust v2 fails closed (`configuration`) instead of dropping the task.
  * - Ordinary Engine runs use `node.baseSha..node.headSha` (`mode: 'range'`) so no-op nodes
  *   (`baseSha === headSha`) produce an empty diff rather than inheriting base-commit edits.
+ */
+function epicGateScopes(planTasks, nodes, gate, tasks) {
+  if (!planTasks.length) return [{ id: '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] }];
+  const planById = new Map();
+  for (const task of planTasks) {
+    const id = typeof task?.id === 'string' ? task.id.trim() : '';
+    if (id) planById.set(id, task);
+  }
+  if (gate) {
+    const merges = Array.isArray(gate.merges) ? gate.merges : [];
+    const gateTasks = Array.isArray(tasks) ? tasks : planTasks;
+    const taskById = new Map(gateTasks.map(task => [task?.id, task]));
+    if (!merges.length || merges.length !== planTasks.length || planById.size !== planTasks.length)
+      return [{ id: '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] }];
+    return merges.map(merge => {
+      const id = typeof merge?.taskId === 'string' ? merge.taskId.trim() : '';
+      const planTask = planById.get(id);
+      const gateTask = taskById.get(id);
+      const nodeCommit = nodes?.[id]?.headSha;
+      const planPaths = Array.isArray(planTask?.writePaths) ? [...planTask.writePaths] : null;
+      const gatePaths = Array.isArray(gateTask?.writePaths) ? [...gateTask.writePaths] : null;
+      const pathsMatch =
+        planPaths !== null &&
+        gatePaths !== null &&
+        hash(planPaths.map(normalizeTaskPath).sort()) === hash(gatePaths.map(normalizeTaskPath).sort());
+      if (!id || !planTask || !commitSha(merge.mergeCommit) || nodeCommit !== merge.mergeCommit || !pathsMatch)
+        return { id: id || '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] };
+      return { id, mode: 'merge', commit: merge.mergeCommit, writePaths: planPaths };
+    });
+  }
+  return planTasks.map(task => {
+    const id = typeof task?.id === 'string' ? task.id.trim() : '';
+    const commit = nodes?.[task?.id]?.headSha;
+    const writePaths = Array.isArray(task?.writePaths) ? [...task.writePaths] : [];
+    if (!id || !commitSha(commit)) return { id: id || '__incomplete__', mode: 'incomplete', commit: null, writePaths };
+    return { id, mode: 'merge', commit, writePaths };
+  });
+}
+
+/**
+ * Derive per-task Rust v2 commit + writePaths scopes for a run or epic gate.
  * @param {any} run
  * @param {{ gate?: any, tasks?: any[] }} [context]
  */
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export function architectureTaskScopesForRun(run, { gate, tasks } = {}) {
   const planTasks = Array.isArray(run?.plan?.tasks) ? run.plan.tasks : [];
   const nodes = run?.nodes && typeof run.nodes === 'object' ? run.nodes : null;
-  if (isEpicGateRun(run) || gate) {
-    if (!planTasks.length) return [{ id: '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] }];
-    const planById = new Map();
-    for (const task of planTasks) {
-      const id = typeof task?.id === 'string' ? task.id.trim() : '';
-      if (id) planById.set(id, task);
-    }
-    if (gate) {
-      const merges = Array.isArray(gate.merges) ? gate.merges : [];
-      const gateTasks = Array.isArray(tasks) ? tasks : planTasks;
-      const taskById = new Map(gateTasks.map(task => [task?.id, task]));
-      if (!merges.length || merges.length !== planTasks.length || planById.size !== planTasks.length) {
-        return [{ id: '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] }];
-      }
-      const scopes = [];
-      for (const merge of merges) {
-        const id = typeof merge?.taskId === 'string' ? merge.taskId.trim() : '';
-        const planTask = planById.get(id);
-        const gateTask = taskById.get(id);
-        const nodeCommit = nodes?.[id]?.headSha;
-        const planPaths = Array.isArray(planTask?.writePaths) ? [...planTask.writePaths] : null;
-        const gatePaths = Array.isArray(gateTask?.writePaths) ? [...gateTask.writePaths] : null;
-        const pathsMatch =
-          planPaths !== null &&
-          gatePaths !== null &&
-          hash(planPaths.map(normalizeTaskPath).sort()) === hash(gatePaths.map(normalizeTaskPath).sort());
-        if (!id || !planTask || !commitSha(merge.mergeCommit) || nodeCommit !== merge.mergeCommit || !pathsMatch) {
-          scopes.push({ id: id || '__incomplete__', mode: 'incomplete', commit: null, writePaths: [] });
-        } else {
-          scopes.push({ id, mode: 'merge', commit: merge.mergeCommit, writePaths: planPaths });
-        }
-      }
-      return scopes;
-    }
-    return planTasks.map(task => {
-      const id = typeof task?.id === 'string' ? task.id.trim() : '';
-      const commit = nodes?.[task?.id]?.headSha;
-      const writePaths = Array.isArray(task?.writePaths) ? [...task.writePaths] : [];
-      if (!id || !commitSha(commit)) {
-        return { id: id || '__incomplete__', mode: 'incomplete', commit: null, writePaths };
-      }
-      return { id, mode: 'merge', commit, writePaths };
-    });
-  }
+  if (isEpicGateRun(run) || gate) return epicGateScopes(planTasks, nodes, gate, tasks);
   if (!planTasks.length || !nodes) return undefined;
   const scopes = [];
   for (const task of planTasks) {
@@ -525,11 +522,63 @@ export async function runArchitectureChecks({
   return receipt;
 }
 
+function rustReceiptMatchesScope(receipt, { taskPaths, taskScopes, gateOrigin }) {
+  const expectedTaskPaths = normalizeTaskPaths(taskPaths);
+  if (expectedTaskPaths !== undefined) {
+    const actualTaskPaths = receipt?.taskPaths === undefined ? [] : normalizeTaskPaths(receipt.taskPaths);
+    // A receipt produced without taskPaths ran under the strictest contract-protection mode;
+    // any path granted during the check must remain authorized by the caller's expectedTaskPaths.
+    if (actualTaskPaths.some(item => !expectedTaskPaths.includes(item))) return false;
+  }
+  if (gateOrigin || receipt.gateOrigin) {
+    if (
+      !gateOrigin ||
+      !receipt.gateOrigin ||
+      hash(gateOrigin) !== receipt.provenanceHash ||
+      hash(receipt.gateOrigin) !== receipt.provenanceHash
+    )
+      return false;
+  }
+  const actualTaskScopes = receipt?.taskScopes === undefined ? [] : normalizeTaskScopes(receipt.taskScopes);
+  if (hasIncompleteTaskScope(actualTaskScopes)) return false;
+  const expectedTaskScopes = normalizeTaskScopes(taskScopes);
+  if (expectedTaskScopes !== undefined) {
+    if (hasIncompleteTaskScope(expectedTaskScopes)) return false;
+    if (hash(actualTaskScopes) !== hash(expectedTaskScopes)) return false;
+  }
+  return true;
+}
+
+async function verifyReportTestReceipts(report, receipt, headSha, entries) {
+  for (const [index, row] of report.receipts.entries()) {
+    if (
+      row.status !== 'passed' ||
+      row.exitCode !== 0 ||
+      row.file !== report.requiredTests[index].file ||
+      row.headSha !== headSha ||
+      row.sourceHash !== report.hashes.source ||
+      row.policyHash !== report.hashes.policy ||
+      row.registryHash !== report.hashes.registry ||
+      hash(row.runtime) !== hash(receipt.runtime) ||
+      row.id !== hash([headSha, row.file, row.sourceHash, row.policyHash, row.registryHash, row.runtime]) ||
+      row.counts?.tests < 1 ||
+      row.counts?.pass !== row.counts?.tests ||
+      ['fail', 'cancelled', 'skipped', 'todo'].some(key => row.counts?.[key] !== 0) ||
+      !row.evidence?.length
+    )
+      return false;
+    for (const entry of row.evidence) {
+      await readEvidence(entry, receipt.evidenceRoot);
+      entries.push(entry);
+    }
+  }
+  return true;
+}
+
 /**
  * @param {any} receipt
  * @param {ArchitectureGateOptions & { project?: string, now?: any }} [options] `now` is a clock override forwarded to the CLI.
  */
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export async function isCurrentArchitectureReceipt(
   receipt,
   { cwd, project, headSha, baseSha, config, taskPaths, taskScopes, gateOrigin, signal, now } = {},
@@ -555,31 +604,7 @@ export async function isCurrentArchitectureReceipt(
     const stored = await readEvidence(receipt.evidence[0], receipt.evidenceRoot);
     if (hash(stored) !== hash(snapshot(receipt))) return false;
     const isRust = isRustV2Report(receipt.report);
-    if (isRust) {
-      const expectedTaskPaths = normalizeTaskPaths(taskPaths);
-      if (expectedTaskPaths !== undefined) {
-        const actualTaskPaths = receipt?.taskPaths === undefined ? [] : normalizeTaskPaths(receipt.taskPaths);
-        // A receipt produced without taskPaths ran under the strictest contract-protection mode;
-        // any path granted during the check must remain authorized by the caller's expectedTaskPaths.
-        if (actualTaskPaths.some(item => !expectedTaskPaths.includes(item))) return false;
-      }
-      if (gateOrigin || receipt.gateOrigin) {
-        if (
-          !gateOrigin ||
-          !receipt.gateOrigin ||
-          hash(gateOrigin) !== receipt.provenanceHash ||
-          hash(receipt.gateOrigin) !== receipt.provenanceHash
-        )
-          return false;
-      }
-      const actualTaskScopes = receipt?.taskScopes === undefined ? [] : normalizeTaskScopes(receipt.taskScopes);
-      if (hasIncompleteTaskScope(actualTaskScopes)) return false;
-      const expectedTaskScopes = normalizeTaskScopes(taskScopes);
-      if (expectedTaskScopes !== undefined) {
-        if (hasIncompleteTaskScope(expectedTaskScopes)) return false;
-        if (hash(actualTaskScopes) !== hash(expectedTaskScopes)) return false;
-      }
-    }
+    if (isRust && !rustReceiptMatchesScope(receipt, { taskPaths, taskScopes, gateOrigin })) return false;
     const { architectureCli } = await import('./architecture-cli.mjs');
     const planned = await architectureCli(['plan', '--project', receipt.cwd, '--base', baseSha, '--json'], {
       signal,
@@ -602,28 +627,7 @@ export async function isCurrentArchitectureReceipt(
     )
       return false;
     const entries = [...receipt.evidence];
-    for (const [index, row] of report.receipts.entries()) {
-      if (
-        row.status !== 'passed' ||
-        row.exitCode !== 0 ||
-        row.file !== report.requiredTests[index].file ||
-        row.headSha !== headSha ||
-        row.sourceHash !== report.hashes.source ||
-        row.policyHash !== report.hashes.policy ||
-        row.registryHash !== report.hashes.registry ||
-        hash(row.runtime) !== hash(receipt.runtime) ||
-        row.id !== hash([headSha, row.file, row.sourceHash, row.policyHash, row.registryHash, row.runtime]) ||
-        row.counts?.tests < 1 ||
-        row.counts?.pass !== row.counts?.tests ||
-        ['fail', 'cancelled', 'skipped', 'todo'].some(key => row.counts?.[key] !== 0) ||
-        !row.evidence?.length
-      )
-        return false;
-      for (const entry of row.evidence) {
-        await readEvidence(entry, receipt.evidenceRoot);
-        entries.push(entry);
-      }
-    }
+    if (!(await verifyReportTestReceipts(report, receipt, headSha, entries))) return false;
     await privacy(receipt.evidenceRoot, entries, signal);
     // E owns the nested test directories and their protected ACLs as well.
     for (const directory of new Set(

@@ -373,12 +373,259 @@ async function assertCandidateFresh(ctx, candidate, version, latest) {
   });
 }
 
+async function reconcileSavedRelease(ctx, savedReceipt, candidate, directory) {
+  const info = await verifyPublishedArtifact(ctx, savedReceipt, directory);
+  const manifest = parse(await ctx.command('git', ['show', `${candidate}:package.json`]), 'release commit manifest');
+  if (manifest.version !== savedReceipt.version)
+    throw fail('release_conflict', 'Saved release version differs from its exact commit');
+  const smoke = await smokePackage(ctx, info.downloadedArtifact, directory, manifest);
+  assertSmokeBinding(smoke, savedReceipt.sha256);
+  const receipt = { ...savedReceipt, url: info.url, smoke };
+  await ctx.save({ delivery: { ...ctx.run.delivery, release: receipt } });
+  await operationOutcome(ctx, 'release', 'reconciled', {
+    tag: receipt.tag,
+    commit: candidate,
+    sha256: receipt.sha256,
+  });
+  return receipt;
+}
+
+async function resolveReleaseState(ctx, { manifest, candidate, directory }) {
+  const version = manifest.version;
+  const inventory = await releaseInventory(ctx);
+  const releases = sortedPublished(inventory);
+  const latest = releases.at(-1);
+  const expectedVersion =
+    ctx.run.releaseAssignment?.version ??
+    (latest ? (ctx.config.delivery?.nextVersion ?? version) : (ctx.config.delivery?.firstVersion ?? version));
+  if (version !== expectedVersion)
+    throw fail(
+      'release_version_mismatch',
+      `Reviewed package version ${version} does not match configured release ${expectedVersion}`,
+    );
+  // Reconciliation of this exact release remains valid after main advances.
+  const tag = `v${version}`;
+  const taggedCommit = (
+    await ctx.command('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], { allowFailure: true })
+  ).trim();
+  if (taggedCommit && taggedCommit !== candidate)
+    throw fail('release_conflict', 'The proposed release tag already points to another commit');
+  let existing = releases.some(item => item.tagName === tag) && taggedCommit === candidate;
+  const draft = inventory.find(item => item.tagName === tag && item.isDraft);
+  if (draft) assertOwnedDraft(ctx, await getRelease(ctx, tag), version, candidate);
+  if (taggedCommit && !existing && !draft)
+    throw fail('release_conflict', 'The proposed tag is already in use without a matching Kodo release');
+  if (!existing) await assertCandidateFresh(ctx, candidate, version, latest);
+  let existingInfo, remotePackage;
+  if (existing || draft) {
+    existingInfo = await getRelease(ctx, tag);
+    assertOwnedDraft(ctx, existingInfo, version, candidate);
+    if (draft) existing = existingInfo.isDraft === false;
+    remotePackage = await reusableRemotePackage(ctx, existingInfo, { tag }, directory);
+  }
+  return { version, tag, latest, existing, existingInfo, remotePackage };
+}
+
+async function buildReleaseArtifacts(ctx, { source, manifest, directory, existingInfo, remotePackage }) {
+  if (remotePackage?.archivePath) {
+    return {
+      artifactPath: remotePackage.archivePath,
+      filename: remotePackage.filename,
+      checksum: remotePackage.checksum,
+      checksumFile: remotePackage.checksumFile,
+      updateDraftAttestation: false,
+    };
+  }
+  if (Object.keys(manifest.dependencies ?? {}).length || Object.keys(manifest.devDependencies ?? {}).length) {
+    let hasLock = false;
+    try {
+      await access(path.join(source, 'package-lock.json'));
+      hasLock = true;
+    } catch {
+      /* no lock */
+    }
+    await ctx.command(
+      'npm',
+      [
+        hasLock ? 'ci' : 'install',
+        '--ignore-scripts',
+        '--no-audit',
+        '--no-fund',
+        ...(hasLock ? [] : ['--no-package-lock']),
+      ],
+      { cwd: source, timeoutMs: 300000 },
+    );
+  }
+  for (const check of [...(ctx.config.commands?.test ?? []), ...(ctx.config.commands?.build ?? [])]) {
+    await ctx.command(check.command, check.args ?? [], { cwd: source, timeoutMs: check.timeoutMs ?? 1200000 });
+  }
+  const artifacts = path.join(directory, 'artifacts');
+  await mkdir(artifacts);
+  const packed = await pack(ctx, source, artifacts);
+  const artifactPath = packed.filename;
+  const filename = path.basename(artifactPath);
+  const checksum = sha256(await readFile(artifactPath));
+  const checksumFile = path.join(artifacts, 'SHA256SUMS');
+  await writeFile(checksumFile, `${checksum}  ${filename}\n`);
+  let updateDraftAttestation = false;
+  if (
+    remotePackage &&
+    (remotePackage.expectedSha !== checksum || (remotePackage.filename && remotePackage.filename !== filename))
+  ) {
+    // An owned, empty draft has no immutable uploaded bytes yet. A fresh
+    // build of its exact commit may update that draft's checksum notes.
+    if (existingInfo.isDraft && !existingInfo.assets?.length) updateDraftAttestation = true;
+    else
+      throw fail(
+        'release_conflict',
+        'The missing original archive cannot be reproduced without replacing an existing checksum/asset',
+      );
+  }
+  return { artifactPath, filename, checksum, checksumFile, updateDraftAttestation };
+}
+
+async function publishReleaseArtifact(ctx, details) {
+  const {
+    tag,
+    version,
+    candidate,
+    filename,
+    artifactPath,
+    checksum,
+    checksumFile,
+    notes,
+    existing,
+    existingInfo,
+    updateDraftAttestation,
+    directory,
+    smoke,
+  } = details;
+  return await ctx.irreversible(async () => {
+    // A published release with all its assets is only read: no intent for it. Publishing a
+    // draft or uploading a missing asset changes the remote and is announced first.
+    const complete = ['SHA256SUMS', filename].every(name => existingInfo?.assets?.some(asset => asset.name === name));
+    if (!existing || !complete) await operationIntent(ctx, 'release', { tag, commit: candidate, sha256: checksum });
+    let publishedHere = false;
+    if (existingInfo) {
+      // A process can die after creating the release but before uploading every
+      // asset. Upload only absent names; never replace an existing asset.
+      if (updateDraftAttestation)
+        await ctx.command(
+          'gh',
+          [
+            'release',
+            'edit',
+            tag,
+            '--repo',
+            ctx.repository,
+            '--notes-file',
+            notes,
+            '--draft',
+            '--latest=false',
+            '--target',
+            candidate,
+          ],
+          { ignoreAbort: true },
+        );
+      if (!existingInfo.assets?.some(asset => asset.name === filename))
+        await ctx.command('gh', ['release', 'upload', tag, artifactPath, '--repo', ctx.repository], {
+          ignoreAbort: true,
+        });
+      if (!existingInfo.assets?.some(asset => asset.name === 'SHA256SUMS'))
+        await ctx.command('gh', ['release', 'upload', tag, checksumFile, '--repo', ctx.repository], {
+          ignoreAbort: true,
+        });
+    } else {
+      await ctx.command(
+        'gh',
+        [
+          'release',
+          'create',
+          tag,
+          artifactPath,
+          checksumFile,
+          '--repo',
+          ctx.repository,
+          '--target',
+          candidate,
+          '--title',
+          `Kodo ${version}`,
+          '--notes-file',
+          notes,
+          '--draft',
+          '--latest=false',
+        ],
+        { ignoreAbort: true },
+      );
+    }
+    const ready = await getRelease(ctx, tag);
+    if (ready.isDraft) {
+      assertOwnedDraft(ctx, ready, version, candidate);
+      await verifyReleaseAssets(ctx, ready, { tag, artifact: filename, sha256: checksum }, directory);
+      const latestAtPublication = (await publishedReleases(ctx)).at(-1);
+      await assertCandidateFresh(ctx, candidate, version, latestAtPublication);
+      await ctx.command(
+        'gh',
+        ['release', 'edit', tag, '--repo', ctx.repository, '--draft=false', '--latest=false', '--target', candidate],
+        { ignoreAbort: true },
+      );
+      publishedHere = true;
+    }
+    const published = await verifyPublishedArtifact(
+      ctx,
+      { tag, commit: candidate, artifact: filename, sha256: checksum },
+      directory,
+    );
+    const receipt = {
+      version,
+      tag,
+      commit: candidate,
+      url: published.url,
+      artifact: filename,
+      artifactUrl: `https://github.com/${ctx.repository}/releases/download/${tag}/${filename}`,
+      sha256: checksum,
+      smoke,
+      published: true,
+    };
+    await ctx.save({ delivery: { ...ctx.run.delivery, mergeCommit: candidate, release: receipt } });
+    await ctx.event('delivery.released', receipt);
+    // Publication is the operation: `confirmed` when this call made the release public.
+    await operationOutcome(ctx, 'release', publishedHere ? 'confirmed' : 'reconciled', {
+      tag,
+      commit: candidate,
+      sha256: checksum,
+    });
+    return receipt;
+  });
+}
+
+async function removeReleaseWorktree(ctx, { source, directory, ownership, primaryError }) {
+  if (primaryError?.teardownError)
+    throw fail(
+      'process_teardown',
+      `Release worktree cleanup deferred until owned teardown can be confirmed: ${directory}`,
+    );
+  if (!source || !(await validateTemporary(directory, 'kodo-release-', ownership))) return;
+  try {
+    if (
+      (await lstat(source)).isSymbolicLink() ||
+      (await realpath(source)) !== path.join(await realpath(directory), 'source')
+    )
+      throw fail('unsafe_path', 'Refusing to remove a linked release worktree');
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    throw error;
+  }
+  await withWorktreeLock(ctx.cwd, () =>
+    ctx.command('git', ['worktree', 'remove', '--force', source], { ignoreAbort: true, reconcile: true }),
+  );
+}
+
 /**
  * Publish an immutable package for an exact merged SHA. The receipt's tag URL
  * and artifact URL are authoritative. Kodo v1 never changes GitHub's mutable
  * "latest" alias, because independent publishers do not share a local lease.
  */
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export async function releasePackage(options) {
   const ctx = context(options);
   validateRepository(ctx.repository, ctx.baseBranch);
@@ -391,25 +638,8 @@ export async function releasePackage(options) {
     directory = await mkdtemp(path.join(os.tmpdir(), 'kodo-release-'));
     ownership = await lstat(directory);
     const savedReceipt = ctx.run.delivery?.release;
-    if (savedReceipt?.published === true && savedReceipt.commit === candidate) {
-      const info = await verifyPublishedArtifact(ctx, savedReceipt, directory);
-      const manifest = parse(
-        await ctx.command('git', ['show', `${candidate}:package.json`]),
-        'release commit manifest',
-      );
-      if (manifest.version !== savedReceipt.version)
-        throw fail('release_conflict', 'Saved release version differs from its exact commit');
-      const smoke = await smokePackage(ctx, info.downloadedArtifact, directory, manifest);
-      assertSmokeBinding(smoke, savedReceipt.sha256);
-      const receipt = { ...savedReceipt, url: info.url, smoke };
-      await ctx.save({ delivery: { ...ctx.run.delivery, release: receipt } });
-      await operationOutcome(ctx, 'release', 'reconciled', {
-        tag: receipt.tag,
-        commit: candidate,
-        sha256: receipt.sha256,
-      });
-      return receipt;
-    }
+    if (savedReceipt?.published === true && savedReceipt.commit === candidate)
+      return await reconcileSavedRelease(ctx, savedReceipt, candidate, directory);
     source = path.join(directory, 'source');
     await ctx.command('git', ['fetch', 'origin', ctx.baseBranch, '--tags']);
     await withWorktreeLock(
@@ -418,203 +648,38 @@ export async function releasePackage(options) {
       ctx.signal,
     );
     const manifest = parse(await readFile(path.join(source, 'package.json'), 'utf8'), 'package.json');
-    const version = manifest.version;
-    const inventory = await releaseInventory(ctx);
-    const releases = sortedPublished(inventory);
-    const latest = releases.at(-1);
-    const expectedVersion =
-      ctx.run.releaseAssignment?.version ??
-      (latest ? (ctx.config.delivery?.nextVersion ?? version) : (ctx.config.delivery?.firstVersion ?? version));
-    if (version !== expectedVersion)
-      throw fail(
-        'release_version_mismatch',
-        `Reviewed package version ${version} does not match configured release ${expectedVersion}`,
-      );
-    // Reconciliation of this exact release remains valid after main advances.
-    const tag = `v${version}`;
-    const taggedCommit = (
-      await ctx.command('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], { allowFailure: true })
-    ).trim();
-    if (taggedCommit && taggedCommit !== candidate)
-      throw fail('release_conflict', 'The proposed release tag already points to another commit');
-    let existing = releases.some(item => item.tagName === tag) && taggedCommit === candidate;
-    const draft = inventory.find(item => item.tagName === tag && item.isDraft);
-    if (draft) assertOwnedDraft(ctx, await getRelease(ctx, tag), version, candidate);
-    if (taggedCommit && !existing && !draft)
-      throw fail('release_conflict', 'The proposed tag is already in use without a matching Kodo release');
-    if (!existing) await assertCandidateFresh(ctx, candidate, version, latest);
-    let existingInfo, notes, remotePackage;
-    if (existing || draft) {
-      existingInfo = await getRelease(ctx, tag);
-      assertOwnedDraft(ctx, existingInfo, version, candidate);
-      if (draft) existing = existingInfo.isDraft === false;
-      remotePackage = await reusableRemotePackage(ctx, existingInfo, { tag }, directory);
-    }
-    let artifactPath,
-      filename,
-      checksum,
-      checksumFile,
-      updateDraftAttestation = false;
-    if (remotePackage?.archivePath) {
-      ({ archivePath: artifactPath, filename, checksum, checksumFile } = remotePackage);
-    } else {
-      if (Object.keys(manifest.dependencies ?? {}).length || Object.keys(manifest.devDependencies ?? {}).length) {
-        let hasLock = false;
-        try {
-          await access(path.join(source, 'package-lock.json'));
-          hasLock = true;
-        } catch {
-          /* no lock */
-        }
-        await ctx.command(
-          'npm',
-          [
-            hasLock ? 'ci' : 'install',
-            '--ignore-scripts',
-            '--no-audit',
-            '--no-fund',
-            ...(hasLock ? [] : ['--no-package-lock']),
-          ],
-          { cwd: source, timeoutMs: 300000 },
-        );
-      }
-      for (const check of [...(ctx.config.commands?.test ?? []), ...(ctx.config.commands?.build ?? [])]) {
-        await ctx.command(check.command, check.args ?? [], { cwd: source, timeoutMs: check.timeoutMs ?? 1200000 });
-      }
-      const artifacts = path.join(directory, 'artifacts');
-      await mkdir(artifacts);
-      const packed = await pack(ctx, source, artifacts);
-      artifactPath = packed.filename;
-      filename = path.basename(artifactPath);
-      checksum = sha256(await readFile(artifactPath));
-      checksumFile = path.join(artifacts, 'SHA256SUMS');
-      await writeFile(checksumFile, `${checksum}  ${filename}\n`);
-      if (
-        remotePackage &&
-        (remotePackage.expectedSha !== checksum || (remotePackage.filename && remotePackage.filename !== filename))
-      ) {
-        // An owned, empty draft has no immutable uploaded bytes yet. A fresh
-        // build of its exact commit may update that draft's checksum notes.
-        if (existingInfo.isDraft && !existingInfo.assets?.length) updateDraftAttestation = true;
-        else
-          throw fail(
-            'release_conflict',
-            'The missing original archive cannot be reproduced without replacing an existing checksum/asset',
-          );
-      }
-    }
-    const smoke = await smokePackage(ctx, artifactPath, directory, manifest);
-    assertSmokeBinding(smoke, checksum);
-    if (!existing) {
-      await assertCandidateFresh(ctx, candidate, version, latest);
+    const state = await resolveReleaseState(ctx, { manifest, candidate, directory });
+    const built = await buildReleaseArtifacts(ctx, {
+      source,
+      manifest,
+      directory,
+      existingInfo: state.existingInfo,
+      remotePackage: state.remotePackage,
+    });
+    const smoke = await smokePackage(ctx, built.artifactPath, directory, manifest);
+    assertSmokeBinding(smoke, built.checksum);
+    let notes;
+    if (!state.existing) {
+      await assertCandidateFresh(ctx, candidate, state.version, state.latest);
       const latestBeforePublish = (await publishedReleases(ctx)).at(-1);
-      if (latestBeforePublish?.tagName !== latest?.tagName)
+      if (latestBeforePublish?.tagName !== state.latest?.tagName)
         throw fail(
           'stale_release',
           'Published release state changed while preparing the package; prepare its version again',
         );
       notes = path.join(directory, 'notes.md');
-      const content = updateDraftAttestation
-        ? existingInfo.body.replace(/^SHA-256: [a-f0-9]{64}\s*$/m, `SHA-256: ${checksum}`)
-        : `Kodo ${version}\n\n${ctx.run.task}\n\nCommit: ${candidate}\nRun: ${ctx.run.id}\n\nSHA-256: ${checksum}\n\nPackage installation and CLI smoke checks passed on ${process.platform}, Node.js ${process.version}.\n\n<!-- kodo-release:${ctx.run.id}:${candidate} -->\n`;
+      const content = built.updateDraftAttestation
+        ? state.existingInfo.body.replace(/^SHA-256: [a-f0-9]{64}\s*$/m, `SHA-256: ${built.checksum}`)
+        : `Kodo ${state.version}\n\n${ctx.run.task}\n\nCommit: ${candidate}\nRun: ${ctx.run.id}\n\nSHA-256: ${built.checksum}\n\nPackage installation and CLI smoke checks passed on ${process.platform}, Node.js ${process.version}.\n\n<!-- kodo-release:${ctx.run.id}:${candidate} -->\n`;
       await writeFile(notes, content);
     }
-    return await ctx.irreversible(async () => {
-      // A published release with all its assets is only read: no intent for it. Publishing a
-      // draft or uploading a missing asset changes the remote and is announced first.
-      const complete = ['SHA256SUMS', filename].every(name => existingInfo?.assets?.some(asset => asset.name === name));
-      if (!existing || !complete) await operationIntent(ctx, 'release', { tag, commit: candidate, sha256: checksum });
-      let publishedHere = false;
-      if (existingInfo) {
-        // A process can die after creating the release but before uploading every
-        // asset. Upload only absent names; never replace an existing asset.
-        if (updateDraftAttestation)
-          await ctx.command(
-            'gh',
-            [
-              'release',
-              'edit',
-              tag,
-              '--repo',
-              ctx.repository,
-              '--notes-file',
-              notes,
-              '--draft',
-              '--latest=false',
-              '--target',
-              candidate,
-            ],
-            { ignoreAbort: true },
-          );
-        if (!existingInfo.assets?.some(asset => asset.name === filename))
-          await ctx.command('gh', ['release', 'upload', tag, artifactPath, '--repo', ctx.repository], {
-            ignoreAbort: true,
-          });
-        if (!existingInfo.assets?.some(asset => asset.name === 'SHA256SUMS'))
-          await ctx.command('gh', ['release', 'upload', tag, checksumFile, '--repo', ctx.repository], {
-            ignoreAbort: true,
-          });
-      } else {
-        await ctx.command(
-          'gh',
-          [
-            'release',
-            'create',
-            tag,
-            artifactPath,
-            checksumFile,
-            '--repo',
-            ctx.repository,
-            '--target',
-            candidate,
-            '--title',
-            `Kodo ${version}`,
-            '--notes-file',
-            notes,
-            '--draft',
-            '--latest=false',
-          ],
-          { ignoreAbort: true },
-        );
-      }
-      const ready = await getRelease(ctx, tag);
-      if (ready.isDraft) {
-        assertOwnedDraft(ctx, ready, version, candidate);
-        await verifyReleaseAssets(ctx, ready, { tag, artifact: filename, sha256: checksum }, directory);
-        const latestAtPublication = (await publishedReleases(ctx)).at(-1);
-        await assertCandidateFresh(ctx, candidate, version, latestAtPublication);
-        await ctx.command(
-          'gh',
-          ['release', 'edit', tag, '--repo', ctx.repository, '--draft=false', '--latest=false', '--target', candidate],
-          { ignoreAbort: true },
-        );
-        publishedHere = true;
-      }
-      const published = await verifyPublishedArtifact(
-        ctx,
-        { tag, commit: candidate, artifact: filename, sha256: checksum },
-        directory,
-      );
-      const receipt = {
-        version,
-        tag,
-        commit: candidate,
-        url: published.url,
-        artifact: filename,
-        artifactUrl: `https://github.com/${ctx.repository}/releases/download/${tag}/${filename}`,
-        sha256: checksum,
-        smoke,
-        published: true,
-      };
-      await ctx.save({ delivery: { ...ctx.run.delivery, mergeCommit: candidate, release: receipt } });
-      await ctx.event('delivery.released', receipt);
-      // Publication is the operation: `confirmed` when this call made the release public.
-      await operationOutcome(ctx, 'release', publishedHere ? 'confirmed' : 'reconciled', {
-        tag,
-        commit: candidate,
-        sha256: checksum,
-      });
-      return receipt;
+    return await publishReleaseArtifact(ctx, {
+      ...state,
+      ...built,
+      candidate,
+      notes,
+      directory,
+      smoke,
     });
   } catch (error) {
     primaryError = error;
@@ -624,27 +689,7 @@ export async function releasePackage(options) {
       ctx,
       primaryError,
       [
-        async () => {
-          if (primaryError?.teardownError)
-            throw fail(
-              'process_teardown',
-              `Release worktree cleanup deferred until owned teardown can be confirmed: ${directory}`,
-            );
-          if (!source || !(await validateTemporary(directory, 'kodo-release-', ownership))) return;
-          try {
-            if (
-              (await lstat(source)).isSymbolicLink() ||
-              (await realpath(source)) !== path.join(await realpath(directory), 'source')
-            )
-              throw fail('unsafe_path', 'Refusing to remove a linked release worktree');
-          } catch (error) {
-            if (error.code === 'ENOENT') return;
-            throw error;
-          }
-          await withWorktreeLock(ctx.cwd, () =>
-            ctx.command('git', ['worktree', 'remove', '--force', source], { ignoreAbort: true, reconcile: true }),
-          );
-        },
+        () => removeReleaseWorktree(ctx, { source, directory, ownership, primaryError }),
         async () => {
           if (primaryError?.teardownError) return; // Keep the source for safe recovery.
           if (directory) await safeRemove(directory, 'kodo-release-', ownership);

@@ -83,193 +83,155 @@ function checkOptions(command, options) {
       throw new Error(`Параметр ${key} неприменим к ${command}`);
 }
 
-// oxlint-disable-next-line max-lines-per-function, complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
-async function main() {
-  const [command, ...argv] = process.argv.slice(2);
-  if (!command) return console.log(help);
-  if (['help', '--help', '-h'].includes(command)) {
-    if (argv.length) throw new Error(`${command} не принимает дополнительные аргументы`);
-    return console.log(help);
+async function runWithSignals(action) {
+  const controller = new AbortController(),
+    abort = () => controller.abort();
+  process.once('SIGINT', abort);
+  process.once('SIGTERM', abort);
+  try {
+    return await action(controller.signal);
+  } finally {
+    process.removeListener('SIGINT', abort);
+    process.removeListener('SIGTERM', abort);
   }
-  // Offline reports and argument errors must not initialize the runtime's
-  // SQLite store or credential/provider startup path.
+}
+
+function finishSubcommand(result) {
+  console.log(result.output);
+  process.exitCode = result.exitCode;
+}
+
+const RUNTIME_COMMANDS = new Set([
+  'doctor',
+  'run',
+  'status',
+  'logs',
+  'resume',
+  'cancel',
+  'migrate',
+  'audit',
+  'tools',
+  'ui',
+  'security',
+]);
+
+async function dispatchSubcommand(command, argv) {
   if (command === 'project') {
-    const { projectCli } = await import('../runtime/project-cli.mjs');
-    // Briefs and next hints call this same entry (`node "<absolute cli/index.mjs>"`).
-    const { cliCommand } = await import('../runtime/cli-command.mjs');
-    const controller = new AbortController(),
-      abort = () => controller.abort();
-    process.once('SIGINT', abort);
-    process.once('SIGTERM', abort);
-    try {
-      const result = await projectCli(argv, {
-        signal: controller.signal,
-        cli: cliCommand(fileURLToPath(import.meta.url)),
-      });
-      console.log(result.output);
-      process.exitCode = result.exitCode;
-    } finally {
-      process.removeListener('SIGINT', abort);
-      process.removeListener('SIGTERM', abort);
-    }
-    return;
-  }
-  if (command === 'gc') {
-    const { gcCli } = await import('../runtime/gc-cli.mjs');
-    const result = await gcCli(argv);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
-  }
-  if (command === 'jobs') {
-    const { jobsCli } = await import('../runtime/job-cli.mjs');
-    const result = await jobsCli(argv);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
-  }
-  if (command === 'report') {
-    const { reportCli } = await import('../runtime/report-cli.mjs');
-    const result = await reportCli(argv);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
-  }
-  if (['research', 'knowledge'].includes(command)) {
-    const { knowledgeCli } = await import('../runtime/knowledge-cli.mjs');
-    const result = await knowledgeCli([command, ...argv]);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
+    const [{ projectCli }, { cliCommand }] = await Promise.all([
+      import('../runtime/project-cli.mjs'),
+      import('../runtime/cli-command.mjs'),
+    ]);
+    finishSubcommand(
+      await runWithSignals(signal => projectCli(argv, { signal, cli: cliCommand(fileURLToPath(import.meta.url)) })),
+    );
+    return true;
   }
   if (command === 'architecture') {
     const { architectureCli } = await import('../runtime/architecture-cli.mjs');
-    const controller = new AbortController(),
-      abort = () => controller.abort();
-    process.once('SIGINT', abort);
-    process.once('SIGTERM', abort);
-    try {
-      const result = await architectureCli(argv, { signal: controller.signal });
-      console.log(result.output);
-      process.exitCode = result.exitCode;
-    } finally {
-      process.removeListener('SIGINT', abort);
-      process.removeListener('SIGTERM', abort);
-    }
-    return;
+    finishSubcommand(await runWithSignals(signal => architectureCli(argv, { signal })));
+    return true;
   }
   if (command === 'ci') {
     const { ciCli } = await import('../runtime/ci-cli.mjs');
-    const controller = new AbortController(),
-      abort = () => controller.abort();
-    process.once('SIGINT', abort);
-    process.once('SIGTERM', abort);
-    try {
-      const result = await ciCli(argv, { signal: controller.signal });
-      console.log(result.output);
-      process.exitCode = result.exitCode;
-    } finally {
-      process.removeListener('SIGINT', abort);
-      process.removeListener('SIGTERM', abort);
-    }
-    return;
+    finishSubcommand(await runWithSignals(signal => ciCli(argv, { signal })));
+    return true;
+  }
+  if (command === 'gc') {
+    finishSubcommand(await (await import('../runtime/gc-cli.mjs')).gcCli(argv));
+    return true;
+  }
+  if (command === 'jobs') {
+    finishSubcommand(await (await import('../runtime/job-cli.mjs')).jobsCli(argv));
+    return true;
+  }
+  if (command === 'report') {
+    finishSubcommand(await (await import('../runtime/report-cli.mjs')).reportCli(argv));
+    return true;
+  }
+  if (command === 'research' || command === 'knowledge') {
+    finishSubcommand(await (await import('../runtime/knowledge-cli.mjs')).knowledgeCli([command, ...argv]));
+    return true;
   }
   if (command === 'quality') {
-    const { qualityCli } = await import('../runtime/quality-cli.mjs');
-    const result = await qualityCli(argv);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
+    finishSubcommand(await (await import('../runtime/quality-cli.mjs')).qualityCli(argv));
+    return true;
   }
   if (command === 'benchmark') {
-    const { benchmarkCli } = await import('../runtime/benchmark-cli.mjs');
-    const result = await benchmarkCli(argv);
-    console.log(result.output);
-    process.exitCode = result.exitCode;
-    return;
+    finishSubcommand(await (await import('../runtime/benchmark-cli.mjs')).benchmarkCli(argv));
+    return true;
   }
-  if (
-    ['doctor', 'run', 'status', 'logs', 'resume', 'cancel', 'migrate', 'audit', 'tools', 'ui', 'security'].includes(
-      command,
-    ) ||
-    (command === 'init' && !argv.includes('--preset'))
-  ) {
-    const { runtimeCli } = await import('../runtime/cli.mjs');
-    return runtimeCli(command, argv);
+  if (RUNTIME_COMMANDS.has(command) || (command === 'init' && !argv.includes('--preset'))) {
+    await (await import('../runtime/cli.mjs')).runtimeCli(command, argv);
+    return true;
   }
-  const options = parse(argv);
-  if (options.help) return console.log(help);
-  checkOptions(command, options);
-  const catalog = await loadCatalog(root);
-  const ids = options.positional;
-  const output = value => console.log(JSON.stringify(value, null, 2));
-  if (command === 'registry') {
-    if (ids.length !== 1 || ids[0] !== 'stats') throw new Error('Использование: kodo registry stats [--json]');
-    const byType = { skill: 0, agent: 0, pipeline: 0, mcp: 0, preset: 0 };
-    let dependencies = 0;
-    for (const component of catalog.registry.components) {
-      byType[component.type]++;
-      dependencies += component.requires.length;
-    }
-    const result = {
-      version: catalog.registry.version,
-      total: catalog.registry.components.length,
-      byType,
+  return false;
+}
+
+const outputJson = value => console.log(JSON.stringify(value, null, 2));
+
+function runRegistryCommand(catalog, ids, options) {
+  if (ids.length !== 1 || ids[0] !== 'stats') throw new Error('Использование: kodo registry stats [--json]');
+  const byType = { skill: 0, agent: 0, pipeline: 0, mcp: 0, preset: 0 };
+  let dependencies = 0;
+  for (const component of catalog.registry.components) {
+    byType[component.type]++;
+    dependencies += component.requires.length;
+  }
+  const result = {
+    version: catalog.registry.version,
+    total: catalog.registry.components.length,
+    byType,
+    dependencies,
+  };
+  if (options.json) return outputJson(result);
+  const rows = [
+    ['Показатель', 'Значение'],
+    ['Версия registry', result.version],
+    ['Всего компонентов', result.total],
+    ...Object.entries(result.byType),
+    ['Ссылок requires', result.dependencies],
+  ];
+  console.log(rows.map(([label, value]) => `${label.padEnd(20)} | ${value}`).join('\n'));
+}
+
+function runListCommand(catalog, ids, options) {
+  if (ids.length > 1 || (ids[0] && !['skill', 'agent', 'pipeline', 'mcp', 'preset'].includes(ids[0])))
+    throw new Error('Укажи тип: skill, agent, pipeline, mcp или preset');
+  const normalize = text =>
+    String(text ?? '')
+      .normalize('NFC')
+      .toLocaleLowerCase('ru');
+  const query = options.search === undefined ? '' : normalize(options.search.trim());
+  if (options.search !== undefined && !query) throw new Error('Требуется значение --search');
+  const list = catalog.registry.components.filter(
+    item =>
+      (!ids[0] || item.type === ids[0]) &&
+      (!query || normalize(item.id).includes(query) || normalize(item.description).includes(query)),
+  );
+  if (query && !list.length && !options.json) return;
+  if (options.json) return outputJson(list);
+  console.log(list.map(item => `${item.id.padEnd(29)} ${item.description}`).join('\n'));
+}
+
+function runShowOrPlanCommand(command, catalog, ids, options) {
+  if (ids.length !== 1) throw new Error(`${command} требует один id компонента`);
+  const component = catalog.registry.components.find(item => item.id === ids[0]);
+  if (!component) throw new Error(`Неизвестный компонент: ${ids[0]}`);
+  if (command === 'plan' && component.type !== 'pipeline') throw new Error('plan принимает только pipelines/name');
+  const content = catalog.bundles.get(component.id).get(component.entry).toString('utf8');
+  const dependencies = resolveComponents(catalog.registry, component.requires).map(item => item.id);
+  if (options.json)
+    return outputJson({
+      ...component,
       dependencies,
-    };
-    if (options.json) return output(result);
-    const rows = [
-      ['Показатель', 'Значение'],
-      ['Версия registry', result.version],
-      ['Всего компонентов', result.total],
-      ...Object.entries(result.byType),
-      ['Ссылок requires', result.dependencies],
-    ];
-    return console.log(rows.map(([label, value]) => `${label.padEnd(20)} | ${value}`).join('\n'));
-  }
-  if (command === 'validate') {
-    if (ids.length) throw new Error('validate не принимает аргументы');
-    const result = { valid: true, version: catalog.registry.version, components: catalog.registry.components.length };
-    return options.json
-      ? output(result)
-      : console.log(`Каталог корректен: ${result.components} компонентов, версия ${result.version}`);
-  }
-  if (command === 'list') {
-    if (ids.length > 1 || (ids[0] && !['skill', 'agent', 'pipeline', 'mcp', 'preset'].includes(ids[0])))
-      throw new Error('Укажи тип: skill, agent, pipeline, mcp или preset');
-    const normalize = text =>
-      String(text ?? '')
-        .normalize('NFC')
-        .toLocaleLowerCase('ru');
-    const query = options.search === undefined ? '' : normalize(options.search.trim());
-    if (options.search !== undefined && !query) throw new Error('Требуется значение --search');
-    const list = catalog.registry.components.filter(
-      item =>
-        (!ids[0] || item.type === ids[0]) &&
-        (!query || normalize(item.id).includes(query) || normalize(item.description).includes(query)),
-    );
-    if (query && !list.length && !options.json) return;
-    return options.json
-      ? output(list)
-      : console.log(list.map(item => `${item.id.padEnd(29)} ${item.description}`).join('\n'));
-  }
-  if (command === 'show' || command === 'plan') {
-    if (ids.length !== 1) throw new Error(`${command} требует один id компонента`);
-    const component = catalog.registry.components.find(item => item.id === ids[0]);
-    if (!component) throw new Error(`Неизвестный компонент: ${ids[0]}`);
-    if (command === 'plan' && component.type !== 'pipeline') throw new Error('plan принимает только pipelines/name');
-    const content = catalog.bundles.get(component.id).get(component.entry).toString('utf8');
-    const dependencies = resolveComponents(catalog.registry, component.requires).map(item => item.id);
-    if (options.json)
-      return output({
-        ...component,
-        dependencies,
-        content: component.type === 'pipeline' ? JSON.parse(content) : content,
-      });
-    return console.log(
-      `${component.id} v${component.version}\n${component.description}\nЗависимости: ${dependencies.join(', ') || 'нет'}\n\n${content}`,
-    );
-  }
+      content: component.type === 'pipeline' ? JSON.parse(content) : content,
+    });
+  console.log(
+    `${component.id} v${component.version}\n${component.description}\nЗависимости: ${dependencies.join(', ') || 'нет'}\n\n${content}`,
+  );
+}
+
+async function runInstallCommand(command, catalog, ids, options) {
   if (!options.target) throw new Error('Укажи --target <папка проекта>');
   let selected = ids;
   if (command === 'init') {
@@ -287,11 +249,39 @@ async function main() {
     components: plan.components,
     files: plan.changes.map(({ path: name, status }) => ({ path: name, status })),
   };
-  if (options.json) return output(result);
+  if (options.json) return outputJson(result);
   console.log(
     `${result.dryRun ? 'План установки' : 'Установлено'} → ${plan.root}\nКлиенты: ${plan.clients.join(', ')}\nКомпонентов: ${plan.components.length}\n` +
       result.files.map(item => `${item.status.padEnd(9)} ${item.path}`).join('\n'),
   );
+}
+
+async function main() {
+  const [command, ...argv] = process.argv.slice(2);
+  if (!command) return console.log(help);
+  if (['help', '--help', '-h'].includes(command)) {
+    if (argv.length) throw new Error(`${command} не принимает дополнительные аргументы`);
+    return console.log(help);
+  }
+  // Offline reports and argument errors must not initialize the runtime's
+  // SQLite store or credential/provider startup path.
+  if (await dispatchSubcommand(command, argv)) return;
+  const options = parse(argv);
+  if (options.help) return console.log(help);
+  checkOptions(command, options);
+  const catalog = await loadCatalog(root);
+  const ids = options.positional;
+  if (command === 'registry') return runRegistryCommand(catalog, ids, options);
+  if (command === 'validate') {
+    if (ids.length) throw new Error('validate не принимает аргументы');
+    const result = { valid: true, version: catalog.registry.version, components: catalog.registry.components.length };
+    return options.json
+      ? outputJson(result)
+      : console.log(`Каталог корректен: ${result.components} компонентов, версия ${result.version}`);
+  }
+  if (command === 'list') return runListCommand(catalog, ids, options);
+  if (command === 'show' || command === 'plan') return runShowOrPlanCommand(command, catalog, ids, options);
+  return runInstallCommand(command, catalog, ids, options);
 }
 
 main().catch(error => {

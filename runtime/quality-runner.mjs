@@ -612,6 +612,74 @@ export async function runQuality(options = {}) {
  * @returns {ReturnType<typeof executeProcess> | Awaited<ReturnType<typeof executeProcess>>}
  */
 
+async function isCurrentQualityReceiptRow(
+  row,
+  check,
+  report,
+  plan,
+  evidenceRoot,
+  { resolve, nativeResolve, toolHome },
+) {
+  if (
+    row.id !== check.id ||
+    row.tool !== check.tool ||
+    row.version !== check.version ||
+    row.unpinnedToolchain === true ||
+    row.warnings?.includes('toolchain_unpinned') ||
+    check.unpinnedToolchain === true ||
+    (row.status === 'passed' && check.status !== 'applicable') ||
+    row.pinsHash !== pinsHash(check, plan) ||
+    JSON.stringify(row.files) !== JSON.stringify(check.files)
+  )
+    return false;
+  if (
+    !resultStates.has(row.status) ||
+    ['blocked', 'failed', 'missing', 'unsupported'].includes(row.status) ||
+    row.evidence.length !== 1
+  )
+    return false;
+  const item = row.evidence[0];
+  await noLinks(item.path);
+  const evidencePath = await realpath(item.path);
+  if (!inside(evidenceRoot, evidencePath)) return false;
+  const content = await readFile(evidencePath);
+  if (sha256(content) !== item.sha256 || content.length !== item.bytes) return false;
+  const stored = JSON.parse(content.toString('utf8'));
+  const { logs, ...storedReceipt } = stored,
+    { evidence, ...suppliedReceipt } = row;
+  if (
+    JSON.stringify(storedReceipt) !== JSON.stringify(suppliedReceipt) ||
+    stored.headSha !== report.headSha ||
+    stored.sourceHash !== report.sourceHash ||
+    stored.configHash !== report.configHash
+  )
+    return false;
+  if (row.status !== 'passed') return true;
+  if (
+    check.tool === 'typescript' &&
+    !check.configured &&
+    !(await intactTypeScriptConfig(row.typecheckConfig, check, plan, evidenceRoot))
+  )
+    return false;
+  let tool;
+  if (managed.has(check.tool)) {
+    const resolved = await resolve(check.tool, { project: plan.project, home: toolHome });
+    if (!resolved.ready || resolved.status !== 'ready') return false;
+    tool = resolved;
+  } else tool = await qualityNativeTool(check, nativeResolve);
+  if ((await toolIdentity(tool)) !== row.toolIdentity) return false;
+  if (row.compilerIdentity && (await toolIdentity(await nativeResolve('rustc'))) !== row.compilerIdentity) return false;
+  if (
+    row.entryHash &&
+    (await safeProjectEntrypoint(
+      plan.project,
+      check.configured?.args[0].replace(/^\.\//, '') ?? (check.root ? check.root + '/' : '') + check.entry,
+    )) !== row.entryHash
+  )
+    return false;
+  return true;
+}
+
 /** Check a saved receipt against the current Git head and its evidence.
  * @param {Awaited<ReturnType<typeof runQuality>> | null} [report]
  * @param {object} [options]
@@ -621,7 +689,6 @@ export async function runQuality(options = {}) {
  * @param {typeof resolveTool | undefined} [options.resolve]
  * @param {typeof nativeTool | undefined} [options.nativeResolve]
  */
-// oxlint-disable-next-line complexity -- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md
 export async function isCurrentQualityReceipt(
   report,
   { project, runner = execute, resolve = resolveTool, nativeResolve = nativeTool, toolHome } = {},
@@ -655,68 +722,14 @@ export async function isCurrentQualityReceipt(
     const evidenceRoot = await realpath(report.evidenceRoot);
     if (inside(plan.project, evidenceRoot) || inside(evidenceRoot, plan.project)) return false;
     for (const [index, row] of report.receipts.entries()) {
-      const check = plan.checks[index];
       if (
-        row.id !== check.id ||
-        row.tool !== check.tool ||
-        row.version !== check.version ||
-        row.unpinnedToolchain === true ||
-        row.warnings?.includes('toolchain_unpinned') ||
-        check.unpinnedToolchain === true ||
-        (row.status === 'passed' && check.status !== 'applicable') ||
-        row.pinsHash !== pinsHash(check, plan) ||
-        JSON.stringify(row.files) !== JSON.stringify(check.files)
+        !(await isCurrentQualityReceiptRow(row, plan.checks[index], report, plan, evidenceRoot, {
+          resolve,
+          nativeResolve,
+          toolHome,
+        }))
       )
         return false;
-      if (
-        !resultStates.has(row.status) ||
-        ['blocked', 'failed', 'missing', 'unsupported'].includes(row.status) ||
-        row.evidence.length !== 1
-      )
-        return false;
-      const item = row.evidence[0];
-      await noLinks(item.path);
-      const evidencePath = await realpath(item.path);
-      if (!inside(evidenceRoot, evidencePath)) return false;
-      const content = await readFile(evidencePath);
-      if (sha256(content) !== item.sha256 || content.length !== item.bytes) return false;
-      const stored = JSON.parse(content.toString('utf8'));
-      const { logs, ...storedReceipt } = stored,
-        { evidence, ...suppliedReceipt } = row;
-      if (
-        JSON.stringify(storedReceipt) !== JSON.stringify(suppliedReceipt) ||
-        stored.headSha !== report.headSha ||
-        stored.sourceHash !== report.sourceHash ||
-        stored.configHash !== report.configHash
-      )
-        return false;
-      if (row.status === 'passed') {
-        if (
-          check.tool === 'typescript' &&
-          !check.configured &&
-          !(await intactTypeScriptConfig(row.typecheckConfig, check, plan, evidenceRoot))
-        )
-          return false;
-        let tool;
-        if (managed.has(check.tool)) {
-          const resolved = await resolve(check.tool, { project: plan.project, home: toolHome });
-          if (!resolved.ready || resolved.status !== 'ready') return false;
-          tool = resolved;
-        } else {
-          tool = await qualityNativeTool(check, nativeResolve);
-        }
-        if ((await toolIdentity(tool)) !== row.toolIdentity) return false;
-        if (row.compilerIdentity && (await toolIdentity(await nativeResolve('rustc'))) !== row.compilerIdentity)
-          return false;
-        if (
-          row.entryHash &&
-          (await safeProjectEntrypoint(
-            plan.project,
-            check.configured?.args[0].replace(/^\.\//, '') ?? (check.root ? check.root + '/' : '') + check.entry,
-          )) !== row.entryHash
-        )
-          return false;
-      }
     }
     return true;
   } catch {

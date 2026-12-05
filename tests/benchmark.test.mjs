@@ -1088,3 +1088,59 @@ test('Native session receipts keep the first event and startup restarts the clie
       [[7, 1]],
     );
 });
+
+test('Kodo trial closes its opened Store even if the Engine constructor throws', async t => {
+  const root = await temp(t);
+  let opened = 0,
+    closed = 0;
+  class TrackedStore extends Store {
+    constructor(...args) {
+      super(...args);
+      opened++;
+    }
+    close() {
+      closed++;
+      return super.close();
+    }
+  }
+  class ThrowingEngine {
+    constructor() {
+      throw new Error('engine constructor boom');
+    }
+  }
+  const deps = { ...services(root, { Engine: ThrowingEngine }), Store: TrackedStore };
+  const output = path.join(root, 'out');
+  const report = await runBenchmark({ ...options(output), fixtures: ['extension'] }, deps);
+  assert.equal(report.complete, true);
+  assert.ok(opened > 0);
+  assert.equal(closed, opened);
+});
+
+test('Kodo trial preserves frozen quota errors as pending without losing error.code', async t => {
+  const root = await temp(t);
+  class FrozenQuotaEngine {
+    constructor(opts) {
+      this.options = opts;
+    }
+    async create(task, opts) {
+      return this.options.store.createRun({
+        task,
+        cwd: opts.project,
+        project: opts.project,
+        model: opts.model,
+      });
+    }
+    async run() {
+      throw Object.freeze(Object.assign(new Error('weekly quota exhausted'), { code: 'quota' }));
+    }
+  }
+  const deps = services(root, { Engine: FrozenQuotaEngine });
+  const output = path.join(root, 'out');
+  const report = await runBenchmark({ ...options(output), fixtures: ['extension'] }, deps);
+  assert.equal(report.complete, false);
+  const manifest = JSON.parse(await readFile(path.join(output, 'benchmark.json'), 'utf8'));
+  const kodoCell = manifest.trials.find(cell => cell.condition === 'kodo');
+  assert.equal(kodoCell.status, 'pending');
+  assert.equal(kodoCell.attempts.at(-1).status, 'pending');
+  assert.equal(kodoCell.attempts.at(-1).error.code, 'quota');
+});
