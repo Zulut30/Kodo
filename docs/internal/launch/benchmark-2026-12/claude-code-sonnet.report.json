@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
   "benchmarkId": "a4069d48-6578-471b-8b55-1fd1294d5fc0",
-  "identityHash": "400038b78747b88308ef224c0f4c0be816e901d0b37eec21a0a0ec5e7ab07137",
   "complete": true,
   "methodology": "paired-native-engine-heldout-v1",
   "options": {
@@ -25,46 +24,7 @@
   },
   "engine": {
     "version": "2.0.0-rc.1",
-    "commit": "9147eae1ecdb169dd51e03cbf1c457a474d0ef85",
-    "sources": {
-      "runtime/benchmark.mjs": "45703a933a8ed195a18e5e20d706079c7858a5e208da900be886b753f1d36957",
-      "runtime/benchmark-cli.mjs": "7d12c4af5192a7fdda8628fdb923344f9ef0a919bc186c4e5c7274d477425614",
-      "runtime/benchmark-fixtures.mjs": "eecaf54590bea05c35b74ccd6b7212d64b9b88796050e2024249b256724eed8b",
-      "runtime/benchmark-fixture-data.mjs": "b287a505eaedbce883c4e86113bc327a868ff96d9d992dea6b503aa8ce7ef704",
-      "runtime/benchmark-oracle.mjs": "d544308d2b6abdbd10c926c2e50107d4a1321529a7431e65638a19c1ce9ad875",
-      "runtime/engine.mjs": "4713e0f9f64c2e315b5aac83cdf75a336981a0231351959663a445f4660762a7",
-      "runtime/engine-core.mjs": "21287ad4c12ed26d9fce27c8e48c5e3690a30f2dcfc03bf3bfc4a9da42e78aba",
-      "runtime/engine-run-preparation.mjs": "5ff87029ffd5bbef9c7e61a8144bff809d0a7cd1342c7f6de5a7f79946a90f2f",
-      "runtime/engine-services.mjs": "af1455a8926fadacce4b86e2ce695cd01cf52031881e5cd3fb543210ede239d5",
-      "runtime/engine-verification-helpers.mjs": "52e82ce716d1e7990a857cea369d15ffbac6c32a0dcd403fcdbb12bd5787cd14",
-      "runtime/worker-environment.mjs": "ae8952dbf07e31d55a4360438947fd4c76ec0a08d50a1f11af4c5bd931de0666",
-      "runtime/engine-planning.mjs": "dbd12c087fc5a76d000faa67a75e007ba782406b01920a57ba847d6c743b8cd9",
-      "runtime/engine-execution.mjs": "8e740a54b2b8024a309f35c939835b9869713d4400759b777736aa283721d59a",
-      "runtime/engine-jobs.mjs": "99e7ef852b97c852f443aff3e959b6bef4cd3fe47ab73f08025e8f6b65005ee5",
-      "runtime/fast-path.mjs": "8ead19064b9c2b9a5215578f887000c07dc65561b0b7fbc06bffe2400c205819",
-      "runtime/context-manifest.mjs": "350c22fb54eafd6ffc2941e6df8b3946a58328c4c2e1e644545a2ed83d886654",
-      "runtime/api-cards.mjs": "b2dea864e4c1f4154723bc6576ca529941a08cd69f48dfdbd14e2e1e94c1f69d",
-      "runtime/api-cards-js.mjs": "c3845ed584846c23abe8b0635112a6f45167b0f49985dbbb1e5c3881fd03cd44",
-      "runtime/api-cards-rust.mjs": "c35a859d657700f352b49403c7a30d8d6105cfed978dccfea589fcf812a6812d",
-      "runtime/api-cards-lexical.mjs": "580d5fb8ee22e653da1e32392268dc1a1e4928ddefb1eab05493a11f6232e8a5",
-      "runtime/behavior-gate.mjs": "d429d4b53640d822ad46db6601007327287c7776de2d7fa94f53c1f7cd1b3ca1",
-      "runtime/behavior-scanners.mjs": "2daef1d6d468406abf1711599471f1c6f6a461f5828c505a3c0db02cdd40197a",
-      "runtime/behavior-rust.mjs": "d20779a0657cb79e346d11062aae4f4b5f10e785cb859f8619178562c48d300e",
-      "runtime/behavior-rust-registry.mjs": "09a92f71738b5b6c30939be72700178fb2566dc9826a0ef28c03e37fce31f899",
-      "runtime/watchdog.mjs": "dad43dc183e22abf10cd0b10caecd3443e45461a487e0e084ac569a749c6ae81",
-      "runtime/engine-verification.mjs": "b3c772dd5d776d5d87792ab2e959b0e4c61268271655e85a06d3b81986165a04",
-      "runtime/task-fast-checks.mjs": "89402d66d8635da2265835f6e660b3e06f8cb9aa9107d7e3113c5095e7ff326e",
-      "runtime/task-fast-counting.mjs": "3d43c4659fef2c9d14cc379784bc0bd452820e125225859d62907120e2ce5e56",
-      "runtime/test-count-reporter.mjs": "34f37ef260d02bd19aeea13e3ad93c682d58345889886cff31d67f99fa21698f",
-      "runtime/modes.mjs": "51c230bd4409979426b05257030c95375cb5eb1fc8d8986f8ae7cf73ba8cf219",
-      "runtime/providers.mjs": "238fb123d044998436726052e8bbbee2bea5965c5fdcea9a45b0ec390db1ad4e",
-      "runtime/metrics.mjs": "b71833f83434c26032cb82a77ddee1838bc46443c06e4427bd6e95c9bf4e4076",
-      "runtime/command.mjs": "a30696259d41f02255b875f0b8a61ab0742a4fcee44ff86af34074ade53d71ba",
-      "runtime/config.mjs": "b1a97d85f012f907732c9e4ade21ba25efa720478c3a9810e95a500c367fefd3",
-      "runtime/workspace.mjs": "3592ebe407169d881b84567ad286c8fb291103672e81ceb49d517c45e7290a0d",
-      "runtime/task-context.mjs": "d4f5c7d26a2d4323c4be98176a4ad3a02749fe7452c8de302a1b125a680179ba",
-      "third-party-skills.lock.json": "246785ba8d6e097fbc92a0fd3afb111217f00f3ab3050bae201dcb8391d29dc3"
-    }
+    "commit": "9147eae1ecdb169dd51e03cbf1c457a474d0ef85"
   },
   "clientVersion": "2.1.328",
   "pause": null,
@@ -155,9 +115,7 @@
   "trials": [
     {
       "trialId": "e81810dd3cef5f771eaa61aa2b7a76bb",
-      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -277,13 +235,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 1
     },
     {
       "trialId": "d8dbce8eb4c6db0093bc054dc76d7322",
-      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -397,13 +354,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 2
     },
     {
       "trialId": "162be21d5a66bf250702c44668dedce2",
-      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -517,13 +473,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 3
     },
     {
       "trialId": "f4dd98f47a807a25042265272170f097",
-      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -643,13 +598,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 4
     },
     {
       "trialId": "e7fe898fde2074bd3cf25181946e7f2f",
-      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -769,13 +723,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 5
     },
     {
       "trialId": "0074e6c30d607a7bec835c20be7dadb1",
-      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -889,13 +842,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 6
     },
     {
       "trialId": "790bd8deaf8e97674a3336c9f2d03086",
-      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1015,13 +967,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 7
     },
     {
       "trialId": "a71e840f5a6fba4b155503056bc97cdd",
-      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1135,13 +1086,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 8
     },
     {
       "trialId": "0486a9929c9ebaf15897a159f9c2f569",
-      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1261,13 +1211,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 9
     },
     {
       "trialId": "c013b5c5da93df949122257e12c7d275",
-      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1387,13 +1336,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 10
     },
     {
       "trialId": "521024b8e5cba56e2d5e6bc74f66248b",
-      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1513,13 +1461,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 3
     },
     {
       "trialId": "2ce996525284539549d96f96aae0fe5a",
-      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1639,13 +1586,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 6
     },
     {
       "trialId": "fbe810803a8ac7af0bcc996219b07a9e",
-      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1765,13 +1711,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 11
     },
     {
       "trialId": "79559bacf3823d8c1bd6d8a5b2c8b7bb",
-      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -1885,13 +1830,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 12
     },
     {
       "trialId": "561d5a657315ae79dc54d202ca07bc82",
-      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2011,13 +1955,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 2
     },
     {
       "trialId": "3f3920587eee0c813a5425d45584e8d0",
-      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2131,13 +2074,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 10
     },
     {
       "trialId": "d33bba9ade5e04f54576ab246c65ac27",
-      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2257,13 +2199,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 13
     },
     {
       "trialId": "e5cf2a26b60f6159225bb5b10c7eaa5c",
-      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2383,13 +2324,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 14
     },
     {
       "trialId": "d4da8fe601f776ef0028e76d3e6ae5e2",
-      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2514,13 +2454,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 15
     },
     {
       "trialId": "c89f5aa5fd7a50149af5a1e7d5f7db1d",
-      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2640,13 +2579,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 16
     },
     {
       "trialId": "0cf3e778560c65da438015fc056173a3",
-      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2760,13 +2698,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 17
     },
     {
       "trialId": "83ab0cad4fe879842ec0684b946ec97e",
-      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -2880,13 +2817,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 5
     },
     {
       "trialId": "ca1704f4f3188209d9800d398ede5212",
-      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3000,13 +2936,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 4
     },
     {
       "trialId": "ce6f7406da8fba4cca8e8bc7402194b9",
-      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3120,13 +3055,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 18
     },
     {
       "trialId": "e626b8f7f07ff6d952154c4d91f7a22f",
-      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3240,13 +3174,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 19
     },
     {
       "trialId": "bef450e0322634f799712cc4305b928c",
-      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3366,13 +3299,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 20
     },
     {
       "trialId": "abb66c1d8e500aedb13236f2627f20be",
-      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3486,13 +3418,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 21
     },
     {
       "trialId": "8987875c876bc1cf65be6a30c818df7a",
-      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3612,13 +3543,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 21
     },
     {
       "trialId": "76de046d0af8129379ffa0c0d8571c94",
-      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3732,13 +3662,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 1
     },
     {
       "trialId": "4df620ef728fd1db104eed8ae1241b44",
-      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3858,13 +3787,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 19
     },
     {
       "trialId": "ce57cd2127803f1ba10ae4c13c32c5fc",
-      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -3978,13 +3906,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 13
     },
     {
       "trialId": "2d7f32fc0a1519caecef3dc2c8d10e71",
-      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4104,13 +4031,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 22
     },
     {
       "trialId": "85939db11169cdc45ee707b9d1096903",
-      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4230,13 +4156,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 18
     },
     {
       "trialId": "a900ceeb1dc8804ed72f7a3ea8c1b977",
-      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4350,13 +4275,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 7
     },
     {
       "trialId": "0b4f0e7394d7f85bbf98c6b629599505",
-      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4470,13 +4394,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 22
     },
     {
       "trialId": "53809913a70398916f04a7dd3ae8474a",
-      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4596,13 +4519,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 17
     },
     {
       "trialId": "9c96da660048043b838aced4a41b4384",
-      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4716,13 +4638,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 14
     },
     {
       "trialId": "04114cdd69da4460955e88dc14eaf5f3",
-      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4842,13 +4763,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 23
     },
     {
       "trialId": "323acfbb04fa32ac09f7f6d32f7ff5dd",
-      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -4962,13 +4882,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 23
     },
     {
       "trialId": "970ac51efb4ef8fc2bbededaa1d4c835",
-      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5088,13 +5007,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 8
     },
     {
       "trialId": "187438634bc715ed9c9a941f3d891b87",
-      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5214,13 +5132,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 12
     },
     {
       "trialId": "7c27d5d9e4106950206c9463722e0740",
-      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5340,13 +5257,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 24
     },
     {
       "trialId": "13aeb5b9b97f4e5732a3b8ca5a4018e2",
-      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5460,13 +5376,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 16
     },
     {
       "trialId": "2488f989fb4ae6f6ff20495497c326dc",
-      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5580,13 +5495,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 11
     },
     {
       "trialId": "57ff8d4926e436de0373c18a3a6ad725",
-      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5700,13 +5614,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 15
     },
     {
       "trialId": "232e7de01be728977c01734d90017a82",
-      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5820,13 +5733,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 24
     },
     {
       "trialId": "db5f83280888bf36f8807cfc22aeaeb5",
-      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -5940,13 +5852,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 20
     },
     {
       "trialId": "638f061404945707e95eb3d8299daf53",
-      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "sonnet",
       "reportedModels": [
         "sonnet"
@@ -6060,7 +5971,8 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 9
     }
   ],
   "summaries": [
@@ -6093,7 +6005,6 @@
   ],
   "pairedDeltas": [
     {
-      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
       "fixture": "todo-patch-endpoint",
       "model": "sonnet",
       "repeat": 2,
@@ -6102,10 +6013,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 19416.469791999974,
       "kodoMinusPlainToolSteps": 5,
-      "kodoMinusPlainTotalTokens": 98934
+      "kodoMinusPlainTotalTokens": 98934,
+      "pair": 2
     },
     {
-      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
       "fixture": "react-save-button",
       "model": "sonnet",
       "repeat": 2,
@@ -6114,10 +6025,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 36553.09262500001,
       "kodoMinusPlainToolSteps": 6,
-      "kodoMinusPlainTotalTokens": 163712
+      "kodoMinusPlainTotalTokens": 163712,
+      "pair": 3
     },
     {
-      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
       "fixture": "cache-race",
       "model": "sonnet",
       "repeat": 3,
@@ -6126,10 +6037,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 23546.709625000047,
       "kodoMinusPlainToolSteps": 4,
-      "kodoMinusPlainTotalTokens": 74478
+      "kodoMinusPlainTotalTokens": 74478,
+      "pair": 6
     },
     {
-      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
       "fixture": "express-pagination",
       "model": "sonnet",
       "repeat": 3,
@@ -6138,10 +6049,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 15264.763708000013,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 99028
+      "kodoMinusPlainTotalTokens": 99028,
+      "pair": 8
     },
     {
-      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
       "fixture": "react-save-button",
       "model": "sonnet",
       "repeat": 3,
@@ -6150,10 +6061,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 21497.890291000018,
       "kodoMinusPlainToolSteps": 5,
-      "kodoMinusPlainTotalTokens": 82892
+      "kodoMinusPlainTotalTokens": 82892,
+      "pair": 12
     },
     {
-      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
       "fixture": "sql-injection",
       "model": "sonnet",
       "repeat": 3,
@@ -6162,10 +6073,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 19175.419333000027,
       "kodoMinusPlainToolSteps": 6,
-      "kodoMinusPlainTotalTokens": 94781
+      "kodoMinusPlainTotalTokens": 94781,
+      "pair": 10
     },
     {
-      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
       "fixture": "button-color",
       "model": "sonnet",
       "repeat": 3,
@@ -6174,10 +6085,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 6007.003875999944,
       "kodoMinusPlainToolSteps": 4,
-      "kodoMinusPlainTotalTokens": 57146
+      "kodoMinusPlainTotalTokens": 57146,
+      "pair": 17
     },
     {
-      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
       "fixture": "filename-extension",
       "model": "sonnet",
       "repeat": 1,
@@ -6186,10 +6097,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 18126.37329100004,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 57965
+      "kodoMinusPlainTotalTokens": 57965,
+      "pair": 5
     },
     {
-      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
       "fixture": "sql-injection",
       "model": "sonnet",
       "repeat": 1,
@@ -6198,10 +6109,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 21705.609875000053,
       "kodoMinusPlainToolSteps": 6,
-      "kodoMinusPlainTotalTokens": 86458
+      "kodoMinusPlainTotalTokens": 86458,
+      "pair": 4
     },
     {
-      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
       "fixture": "money-format-refactor",
       "model": "sonnet",
       "repeat": 3,
@@ -6210,10 +6121,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 9416.892665999942,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 68501
+      "kodoMinusPlainTotalTokens": 68501,
+      "pair": 18
     },
     {
-      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
       "fixture": "filename-extension",
       "model": "sonnet",
       "repeat": 3,
@@ -6222,10 +6133,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 13069.58574999997,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 56920
+      "kodoMinusPlainTotalTokens": 56920,
+      "pair": 19
     },
     {
-      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
       "fixture": "money-format-refactor",
       "model": "sonnet",
       "repeat": 2,
@@ -6234,10 +6145,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 15128.46945799992,
       "kodoMinusPlainToolSteps": 7,
-      "kodoMinusPlainTotalTokens": 101996
+      "kodoMinusPlainTotalTokens": 101996,
+      "pair": 21
     },
     {
-      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
       "fixture": "todo-patch-endpoint",
       "model": "sonnet",
       "repeat": 3,
@@ -6246,10 +6157,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 18550.66020900008,
       "kodoMinusPlainToolSteps": 5,
-      "kodoMinusPlainTotalTokens": 98674
+      "kodoMinusPlainTotalTokens": 98674,
+      "pair": 1
     },
     {
-      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
       "fixture": "button-color",
       "model": "sonnet",
       "repeat": 2,
@@ -6258,10 +6169,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 5094.527667000017,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 57015
+      "kodoMinusPlainTotalTokens": 57015,
+      "pair": 13
     },
     {
-      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
       "fixture": "filename-extension",
       "model": "sonnet",
       "repeat": 2,
@@ -6270,10 +6181,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 13364.770374999964,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 56363
+      "kodoMinusPlainTotalTokens": 56363,
+      "pair": 7
     },
     {
-      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
       "fixture": "express-pagination",
       "model": "sonnet",
       "repeat": 2,
@@ -6282,10 +6193,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 10198.365666999947,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 80389
+      "kodoMinusPlainTotalTokens": 80389,
+      "pair": 22
     },
     {
-      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
       "fixture": "todo-patch-endpoint",
       "model": "sonnet",
       "repeat": 1,
@@ -6294,10 +6205,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 23528.27462499996,
       "kodoMinusPlainToolSteps": 7,
-      "kodoMinusPlainTotalTokens": 146671
+      "kodoMinusPlainTotalTokens": 146671,
+      "pair": 14
     },
     {
-      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
       "fixture": "sql-injection",
       "model": "sonnet",
       "repeat": 2,
@@ -6306,10 +6217,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 17389.946540999925,
       "kodoMinusPlainToolSteps": 6,
-      "kodoMinusPlainTotalTokens": 102089
+      "kodoMinusPlainTotalTokens": 102089,
+      "pair": 23
     },
     {
-      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
       "fixture": "express-pagination",
       "model": "sonnet",
       "repeat": 1,
@@ -6318,10 +6229,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 12840.431833000039,
       "kodoMinusPlainToolSteps": 5,
-      "kodoMinusPlainTotalTokens": 77264
+      "kodoMinusPlainTotalTokens": 77264,
+      "pair": 16
     },
     {
-      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
       "fixture": "cache-race",
       "model": "sonnet",
       "repeat": 1,
@@ -6330,10 +6241,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 14756.181042000011,
       "kodoMinusPlainToolSteps": 3,
-      "kodoMinusPlainTotalTokens": 72282
+      "kodoMinusPlainTotalTokens": 72282,
+      "pair": 11
     },
     {
-      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
       "fixture": "cache-race",
       "model": "sonnet",
       "repeat": 2,
@@ -6342,10 +6253,10 @@
       "kodoPassed": false,
       "kodoMinusPlainWallMs": 22958.084875,
       "kodoMinusPlainToolSteps": 2,
-      "kodoMinusPlainTotalTokens": 59392
+      "kodoMinusPlainTotalTokens": 59392,
+      "pair": 15
     },
     {
-      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
       "fixture": "react-save-button",
       "model": "sonnet",
       "repeat": 1,
@@ -6354,10 +6265,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 14675.370792000089,
       "kodoMinusPlainToolSteps": 4,
-      "kodoMinusPlainTotalTokens": 64298
+      "kodoMinusPlainTotalTokens": 64298,
+      "pair": 24
     },
     {
-      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
       "fixture": "button-color",
       "model": "sonnet",
       "repeat": 1,
@@ -6366,10 +6277,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 5984.166667000041,
       "kodoMinusPlainToolSteps": 4,
-      "kodoMinusPlainTotalTokens": 57213
+      "kodoMinusPlainTotalTokens": 57213,
+      "pair": 20
     },
     {
-      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
       "fixture": "money-format-refactor",
       "model": "sonnet",
       "repeat": 1,
@@ -6378,7 +6289,8 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 28454.929334000073,
       "kodoMinusPlainToolSteps": 13,
-      "kodoMinusPlainTotalTokens": 132621
+      "kodoMinusPlainTotalTokens": 132621,
+      "pair": 9
     }
   ],
   "limits": [
@@ -6388,5 +6300,6 @@
     "Capability probes are separate overhead. Wall time includes orchestration and held-out checks; paused time between resume calls is excluded. Failed and pending counts remain visible.",
     "Codex input tokens include cached input; Claude cache read/write tokens are separate. Unknown metrics remain null; native HTTP counts, subscription USD and actual backend model identity are not observable.",
     "This small fixture sample cannot establish a universal model winner. Offline injected checks do not prove native client, published package or deployment behavior."
-  ]
+  ],
+  "publication": "Public copy: source hashes, identity hash, fixture hashes and pair keys are removed (the commit pins the sources); pairs are numbered by pair. Full receipts are kept by the coordinator."
 }

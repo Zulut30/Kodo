@@ -1,6 +1,6 @@
 # Бенчмарк 2.0: результаты и решение go / no-go
 
-Серии выполнены 8 декабря 2026 года с коммита `9147eae` (Kodo 2.0.0-rc.1), методика `paired-native-engine-heldout-v1`, режим `quick`, 8 fixture × 2 условия × 3 повтора, seed 1, macOS. Сырые отчёты: [Codex](codex-gpt-6.2-sol.report.json), [Claude Code](claude-code-sonnet.report.json), график — [chart.svg](chart.svg).
+Серии выполнены 8 декабря 2026 года с коммита `9147eae` (Kodo 2.0.0-rc.1), методика `paired-native-engine-heldout-v1`, режим `quick`, 8 fixture × 2 условия × 3 повтора, seed 1, macOS. Отчёты: [Codex](codex-gpt-6.2-sol.report.json), [Claude Code](claude-code-sonnet.report.json), график — [chart.svg](chart.svg). Это публичные копии: из них убраны хеши исходников, fixture и идентичности, а также ключи пар (пары пронумерованы полем `pair`). Исходники однозначно задаёт коммит `9147eae`, а длинные hex-значения в полях с «key» и «api» в имени Gitleaks принимает за секреты. Полные квитанции хранит координатор.
 
 | Клиент и модель | Plain: passed | Kodo: passed | Kodo: верный код (oracle) | Kodo: в пределах scope | Медиана времени plain / Kodo |
 | --- | --- | --- | --- | --- | --- |

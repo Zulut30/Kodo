@@ -1,7 +1,6 @@
 {
   "schemaVersion": 1,
   "benchmarkId": "a19672a1-bdf9-4e16-9aed-1258dc95cf23",
-  "identityHash": "59395b343a28de08dac29e5269cefadbb40d0d19d72460ecbf9452df3141499e",
   "complete": true,
   "methodology": "paired-native-engine-heldout-v1",
   "options": {
@@ -25,46 +24,7 @@
   },
   "engine": {
     "version": "2.0.0-rc.1",
-    "commit": "9147eae1ecdb169dd51e03cbf1c457a474d0ef85",
-    "sources": {
-      "runtime/benchmark.mjs": "45703a933a8ed195a18e5e20d706079c7858a5e208da900be886b753f1d36957",
-      "runtime/benchmark-cli.mjs": "7d12c4af5192a7fdda8628fdb923344f9ef0a919bc186c4e5c7274d477425614",
-      "runtime/benchmark-fixtures.mjs": "eecaf54590bea05c35b74ccd6b7212d64b9b88796050e2024249b256724eed8b",
-      "runtime/benchmark-fixture-data.mjs": "b287a505eaedbce883c4e86113bc327a868ff96d9d992dea6b503aa8ce7ef704",
-      "runtime/benchmark-oracle.mjs": "d544308d2b6abdbd10c926c2e50107d4a1321529a7431e65638a19c1ce9ad875",
-      "runtime/engine.mjs": "4713e0f9f64c2e315b5aac83cdf75a336981a0231351959663a445f4660762a7",
-      "runtime/engine-core.mjs": "21287ad4c12ed26d9fce27c8e48c5e3690a30f2dcfc03bf3bfc4a9da42e78aba",
-      "runtime/engine-run-preparation.mjs": "5ff87029ffd5bbef9c7e61a8144bff809d0a7cd1342c7f6de5a7f79946a90f2f",
-      "runtime/engine-services.mjs": "af1455a8926fadacce4b86e2ce695cd01cf52031881e5cd3fb543210ede239d5",
-      "runtime/engine-verification-helpers.mjs": "52e82ce716d1e7990a857cea369d15ffbac6c32a0dcd403fcdbb12bd5787cd14",
-      "runtime/worker-environment.mjs": "ae8952dbf07e31d55a4360438947fd4c76ec0a08d50a1f11af4c5bd931de0666",
-      "runtime/engine-planning.mjs": "dbd12c087fc5a76d000faa67a75e007ba782406b01920a57ba847d6c743b8cd9",
-      "runtime/engine-execution.mjs": "8e740a54b2b8024a309f35c939835b9869713d4400759b777736aa283721d59a",
-      "runtime/engine-jobs.mjs": "99e7ef852b97c852f443aff3e959b6bef4cd3fe47ab73f08025e8f6b65005ee5",
-      "runtime/fast-path.mjs": "8ead19064b9c2b9a5215578f887000c07dc65561b0b7fbc06bffe2400c205819",
-      "runtime/context-manifest.mjs": "350c22fb54eafd6ffc2941e6df8b3946a58328c4c2e1e644545a2ed83d886654",
-      "runtime/api-cards.mjs": "b2dea864e4c1f4154723bc6576ca529941a08cd69f48dfdbd14e2e1e94c1f69d",
-      "runtime/api-cards-js.mjs": "c3845ed584846c23abe8b0635112a6f45167b0f49985dbbb1e5c3881fd03cd44",
-      "runtime/api-cards-rust.mjs": "c35a859d657700f352b49403c7a30d8d6105cfed978dccfea589fcf812a6812d",
-      "runtime/api-cards-lexical.mjs": "580d5fb8ee22e653da1e32392268dc1a1e4928ddefb1eab05493a11f6232e8a5",
-      "runtime/behavior-gate.mjs": "d429d4b53640d822ad46db6601007327287c7776de2d7fa94f53c1f7cd1b3ca1",
-      "runtime/behavior-scanners.mjs": "2daef1d6d468406abf1711599471f1c6f6a461f5828c505a3c0db02cdd40197a",
-      "runtime/behavior-rust.mjs": "d20779a0657cb79e346d11062aae4f4b5f10e785cb859f8619178562c48d300e",
-      "runtime/behavior-rust-registry.mjs": "09a92f71738b5b6c30939be72700178fb2566dc9826a0ef28c03e37fce31f899",
-      "runtime/watchdog.mjs": "dad43dc183e22abf10cd0b10caecd3443e45461a487e0e084ac569a749c6ae81",
-      "runtime/engine-verification.mjs": "b3c772dd5d776d5d87792ab2e959b0e4c61268271655e85a06d3b81986165a04",
-      "runtime/task-fast-checks.mjs": "89402d66d8635da2265835f6e660b3e06f8cb9aa9107d7e3113c5095e7ff326e",
-      "runtime/task-fast-counting.mjs": "3d43c4659fef2c9d14cc379784bc0bd452820e125225859d62907120e2ce5e56",
-      "runtime/test-count-reporter.mjs": "34f37ef260d02bd19aeea13e3ad93c682d58345889886cff31d67f99fa21698f",
-      "runtime/modes.mjs": "51c230bd4409979426b05257030c95375cb5eb1fc8d8986f8ae7cf73ba8cf219",
-      "runtime/providers.mjs": "238fb123d044998436726052e8bbbee2bea5965c5fdcea9a45b0ec390db1ad4e",
-      "runtime/metrics.mjs": "b71833f83434c26032cb82a77ddee1838bc46443c06e4427bd6e95c9bf4e4076",
-      "runtime/command.mjs": "a30696259d41f02255b875f0b8a61ab0742a4fcee44ff86af34074ade53d71ba",
-      "runtime/config.mjs": "b1a97d85f012f907732c9e4ade21ba25efa720478c3a9810e95a500c367fefd3",
-      "runtime/workspace.mjs": "3592ebe407169d881b84567ad286c8fb291103672e81ceb49d517c45e7290a0d",
-      "runtime/task-context.mjs": "d4f5c7d26a2d4323c4be98176a4ad3a02749fe7452c8de302a1b125a680179ba",
-      "third-party-skills.lock.json": "246785ba8d6e097fbc92a0fd3afb111217f00f3ab3050bae201dcb8391d29dc3"
-    }
+    "commit": "9147eae1ecdb169dd51e03cbf1c457a474d0ef85"
   },
   "clientVersion": "0.170.0",
   "pause": null,
@@ -155,9 +115,7 @@
   "trials": [
     {
       "trialId": "a9d4dfb8003c767be311534ce704fbbf",
-      "pairKey": "98e5ae1e09cd8130b63e6d9a87051103bbe8d54b3ceb0f305e9724b0bed46b0a",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -277,13 +235,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 1
     },
     {
       "trialId": "e2639c42e0d73a20aaea123eb4b7eef9",
-      "pairKey": "d29a01139f4665f5d9e10677aa2d24aa5f9d748eafadea527bde706a694c7b91",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -397,13 +354,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 2
     },
     {
       "trialId": "dbd5471a068f54181332f2587e88b19b",
-      "pairKey": "fc0b3a39f608b87376150c9222251c4cd99bef6b45f2cf202606e6abc5b9c5ab",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -517,13 +473,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 3
     },
     {
       "trialId": "f5fc1152d6cd2b0f714d279fa533c2a7",
-      "pairKey": "61144f6a4b68d14209b25f092e9d8592693da8ffe3838e9fd35a16b772dd2d93",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -643,13 +598,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 4
     },
     {
       "trialId": "93bcc3cf6e8796266f6dcff7c5b96b8a",
-      "pairKey": "111a98ac7e3a8608d8f77c70806404c2a41a949e1b1de9c9759f1c0cf7912d61",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -769,13 +723,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 5
     },
     {
       "trialId": "4bae56484bb6147c31f481d66b35f76d",
-      "pairKey": "6c4a980195c1beb21e6968dba0ad3624fa38991ba9d32651709c09bad65d911a",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -889,13 +842,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 6
     },
     {
       "trialId": "0317c5eb5c837fee44c92763a0cbdfbf",
-      "pairKey": "6f24ad064d4cb564cae57848f9e500691e4b3c62a7308e882e1aade15428cc16",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1015,13 +967,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 7
     },
     {
       "trialId": "0dc9fa5650a79c5552130ad67508ef76",
-      "pairKey": "60430e68cc259ad8a25855bf20402934b868d08c9200b97aedfca9d58ca975b6",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1135,13 +1086,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 8
     },
     {
       "trialId": "1553028560c318271b37162c279d3dee",
-      "pairKey": "5cb4aceb080e5f402e2dad36a438fc62d3429fedcefe59688987005117874a03",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1261,13 +1211,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 9
     },
     {
       "trialId": "1e24c933e91ae38690e633a0917d7e52",
-      "pairKey": "49e9e8fbde70be4a109325581ee88524f1e8671db81e21ae3c6ebf40412be18c",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1387,13 +1336,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 10
     },
     {
       "trialId": "5ef4037d137e40e7b113633db7e38912",
-      "pairKey": "fc0b3a39f608b87376150c9222251c4cd99bef6b45f2cf202606e6abc5b9c5ab",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1513,13 +1461,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 3
     },
     {
       "trialId": "68e1693c53b31be0aff2bc4c1db14f38",
-      "pairKey": "6c4a980195c1beb21e6968dba0ad3624fa38991ba9d32651709c09bad65d911a",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1639,13 +1586,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 6
     },
     {
       "trialId": "c08af21bf4c2bd6e772aa9141d3a3bb5",
-      "pairKey": "b01398e0f10cf6b9706bab736e47947764b70fdcef040374bb82fea0297cf8ed",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1765,13 +1711,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 11
     },
     {
       "trialId": "06d8d17c55594fa12299db5de7f18ed7",
-      "pairKey": "7175ada4f6ef8c2a432e7840dbc4e8ecd1472d521d465b7bd4908ccb4bab381c",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -1885,13 +1830,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 12
     },
     {
       "trialId": "707cb4468bf81381112fffcb6843ec87",
-      "pairKey": "d29a01139f4665f5d9e10677aa2d24aa5f9d748eafadea527bde706a694c7b91",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2011,13 +1955,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 2
     },
     {
       "trialId": "dbe0028b2c0ed15e32857670bfc3f7b9",
-      "pairKey": "49e9e8fbde70be4a109325581ee88524f1e8671db81e21ae3c6ebf40412be18c",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2131,13 +2074,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 10
     },
     {
       "trialId": "79218e82898f996e1ccc5c20f0be6b36",
-      "pairKey": "dabcf4488b5ddb4a5a867cb08543a846b6b59785f76e71aafcbc4ff2cb2e8872",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2257,13 +2199,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 13
     },
     {
       "trialId": "0db8120281c0cbd2d68ede593a4e7604",
-      "pairKey": "eba9916ebc4adbef913f13583417d787a87f3a0c92d51458be11c2b3ba71a5fe",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2383,13 +2324,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 14
     },
     {
       "trialId": "92464a7a30c1673058c23acfd93cad2b",
-      "pairKey": "3f78e24b4365e0642290ae6290293bd9aae855171a6e7f10bd97ce01884763d6",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2509,13 +2449,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 15
     },
     {
       "trialId": "d75d74b23c95d1ff0b2e6815d66c2f41",
-      "pairKey": "de1d0d2f456c4e2eec0b4143933a9c624e0dfb5a3489cc8e0daeedcb847a020f",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2640,13 +2579,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 16
     },
     {
       "trialId": "5c7d57ac0ccc00a3a90b0c5296c95ee6",
-      "pairKey": "f194af75e1d63c9f6cfe79aba77e61da9ae442661bdf9e4360ebd46b6c168127",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2760,13 +2698,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 17
     },
     {
       "trialId": "b729abc48cf01717d3bae8a932767aaf",
-      "pairKey": "111a98ac7e3a8608d8f77c70806404c2a41a949e1b1de9c9759f1c0cf7912d61",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -2880,13 +2817,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 5
     },
     {
       "trialId": "7e5903f0d75c6e3f4d32ed7ba04f3601",
-      "pairKey": "61144f6a4b68d14209b25f092e9d8592693da8ffe3838e9fd35a16b772dd2d93",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3000,13 +2936,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 4
     },
     {
       "trialId": "48dd7795f8a451ad51f8f4fe89be11c9",
-      "pairKey": "62c3bcb10465a19f5945b13a816e94326d7ba256b186b71926ea3fed139518be",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3120,13 +3055,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 18
     },
     {
       "trialId": "21650151f3899cc8240b690b8195a83d",
-      "pairKey": "31da6d3b46fdee61a397f8bbe1f89866015e5edaab34bc5ad0e88476da886883",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3240,13 +3174,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 19
     },
     {
       "trialId": "30881f0d919b30be260077d5ba0a27ac",
-      "pairKey": "77a34a0e071a612621fcb488b01017284d1dab5b8df9b27aa735eabba7a0cb90",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3366,13 +3299,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 20
     },
     {
       "trialId": "84f6355e47d1afb97bf65cb7711f7ae1",
-      "pairKey": "dd855211c9f3389bce60116c93b3dc3aedfca8c761ff1d357afc92f4e588c370",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3486,13 +3418,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 21
     },
     {
       "trialId": "e6fae59c9373c93b679c5da6cb2c4fda",
-      "pairKey": "dd855211c9f3389bce60116c93b3dc3aedfca8c761ff1d357afc92f4e588c370",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3612,13 +3543,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 21
     },
     {
       "trialId": "6837fda2f95e466c4268ee4c034f2c74",
-      "pairKey": "98e5ae1e09cd8130b63e6d9a87051103bbe8d54b3ceb0f305e9724b0bed46b0a",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3732,13 +3662,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 1
     },
     {
       "trialId": "073826833c69fe595d118aa18ee6c0c1",
-      "pairKey": "31da6d3b46fdee61a397f8bbe1f89866015e5edaab34bc5ad0e88476da886883",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3858,13 +3787,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 19
     },
     {
       "trialId": "61a346b6c077f373e284236fac8e666d",
-      "pairKey": "dabcf4488b5ddb4a5a867cb08543a846b6b59785f76e71aafcbc4ff2cb2e8872",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -3978,13 +3906,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 13
     },
     {
       "trialId": "b361ada5475f883248bc57f8f288d639",
-      "pairKey": "1db4acd756640cebcf67fc7ef826143ca260260adaafa6956f5760ffb7dbe06b",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4109,13 +4036,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 22
     },
     {
       "trialId": "cfb69c49694609023298d7ab2203dc47",
-      "pairKey": "62c3bcb10465a19f5945b13a816e94326d7ba256b186b71926ea3fed139518be",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4235,13 +4161,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 18
     },
     {
       "trialId": "c9c8990ef7a66af51975412851a33805",
-      "pairKey": "6f24ad064d4cb564cae57848f9e500691e4b3c62a7308e882e1aade15428cc16",
       "fixture": "filename-extension",
-      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4355,13 +4280,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 7
     },
     {
       "trialId": "67aa1fc3301504a9949fde1a8b2977fc",
-      "pairKey": "1db4acd756640cebcf67fc7ef826143ca260260adaafa6956f5760ffb7dbe06b",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4475,13 +4399,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 22
     },
     {
       "trialId": "074bf51a9ea5d921453e0b2119547a85",
-      "pairKey": "f194af75e1d63c9f6cfe79aba77e61da9ae442661bdf9e4360ebd46b6c168127",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4601,13 +4524,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 17
     },
     {
       "trialId": "e093f75839b7ef298ac4a63342b0d237",
-      "pairKey": "eba9916ebc4adbef913f13583417d787a87f3a0c92d51458be11c2b3ba71a5fe",
       "fixture": "todo-patch-endpoint",
-      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4721,13 +4643,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 14
     },
     {
       "trialId": "a9acf32106df6e87a4f9a2fe85a19f56",
-      "pairKey": "b9ec5e1e45d619c897ceae161c94a89b1bc422f9d797128da61b36ba7b87a6ad",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4847,13 +4768,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 23
     },
     {
       "trialId": "fd6c008c80f49cb638b4be983cb3f5d0",
-      "pairKey": "b9ec5e1e45d619c897ceae161c94a89b1bc422f9d797128da61b36ba7b87a6ad",
       "fixture": "sql-injection",
-      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -4967,13 +4887,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 23
     },
     {
       "trialId": "fcf92608e88cd95f68b3cea15fdcd292",
-      "pairKey": "60430e68cc259ad8a25855bf20402934b868d08c9200b97aedfca9d58ca975b6",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5093,13 +5012,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 8
     },
     {
       "trialId": "350b1e0738713864fefac9e701fb84a3",
-      "pairKey": "7175ada4f6ef8c2a432e7840dbc4e8ecd1472d521d465b7bd4908ccb4bab381c",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5219,13 +5137,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 12
     },
     {
       "trialId": "66ac833ec8caa4532a84e33eb0f1c26b",
-      "pairKey": "4778a261757b6e29c7c26d43c753b139219d5ed4bb1776193c5f22053dd33242",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5345,13 +5262,12 @@
           "discovery": 1
         },
         "researchRequests": 0
-      }
+      },
+      "pair": 24
     },
     {
       "trialId": "64cc764c09f24675f1fb6452c6e4779f",
-      "pairKey": "de1d0d2f456c4e2eec0b4143933a9c624e0dfb5a3489cc8e0daeedcb847a020f",
       "fixture": "express-pagination",
-      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5465,13 +5381,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 16
     },
     {
       "trialId": "606e63d1718fda70c585208bbdebeed5",
-      "pairKey": "b01398e0f10cf6b9706bab736e47947764b70fdcef040374bb82fea0297cf8ed",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5585,13 +5500,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 11
     },
     {
       "trialId": "9fb27008cf67310d78ab2d3f71280022",
-      "pairKey": "3f78e24b4365e0642290ae6290293bd9aae855171a6e7f10bd97ce01884763d6",
       "fixture": "cache-race",
-      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5705,13 +5619,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 15
     },
     {
       "trialId": "205b6eb3fdbca1287c95a5c6d5504967",
-      "pairKey": "4778a261757b6e29c7c26d43c753b139219d5ed4bb1776193c5f22053dd33242",
       "fixture": "react-save-button",
-      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5825,13 +5738,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 24
     },
     {
       "trialId": "5e29bac2b7cb82aad57227903ad7a1d8",
-      "pairKey": "77a34a0e071a612621fcb488b01017284d1dab5b8df9b27aa735eabba7a0cb90",
       "fixture": "button-color",
-      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -5945,13 +5857,12 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 20
     },
     {
       "trialId": "3840fdd4f58bdf13d8dcc6596cd98ebe",
-      "pairKey": "5cb4aceb080e5f402e2dad36a438fc62d3429fedcefe59688987005117874a03",
       "fixture": "money-format-refactor",
-      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
       "model": "gpt-6.2-sol",
       "reportedModels": [
         "gpt-6.2-sol"
@@ -6065,7 +5976,8 @@
         },
         "coordinatorLogicalCalls": null,
         "researchRequests": null
-      }
+      },
+      "pair": 9
     }
   ],
   "summaries": [
@@ -6098,7 +6010,6 @@
   ],
   "pairedDeltas": [
     {
-      "pairKey": "d29a01139f4665f5d9e10677aa2d24aa5f9d748eafadea527bde706a694c7b91",
       "fixture": "todo-patch-endpoint",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6107,10 +6018,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 47703.38929200001,
       "kodoMinusPlainToolSteps": 20,
-      "kodoMinusPlainTotalTokens": 487863
+      "kodoMinusPlainTotalTokens": 487863,
+      "pair": 2
     },
     {
-      "pairKey": "fc0b3a39f608b87376150c9222251c4cd99bef6b45f2cf202606e6abc5b9c5ab",
       "fixture": "react-save-button",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6119,10 +6030,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 30312.392250000004,
       "kodoMinusPlainToolSteps": 15,
-      "kodoMinusPlainTotalTokens": 344215
+      "kodoMinusPlainTotalTokens": 344215,
+      "pair": 3
     },
     {
-      "pairKey": "6c4a980195c1beb21e6968dba0ad3624fa38991ba9d32651709c09bad65d911a",
       "fixture": "cache-race",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6131,10 +6042,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 39411.955042999965,
       "kodoMinusPlainToolSteps": 13,
-      "kodoMinusPlainTotalTokens": 333960
+      "kodoMinusPlainTotalTokens": 333960,
+      "pair": 6
     },
     {
-      "pairKey": "60430e68cc259ad8a25855bf20402934b868d08c9200b97aedfca9d58ca975b6",
       "fixture": "express-pagination",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6143,10 +6054,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 70675.33941700001,
       "kodoMinusPlainToolSteps": 20,
-      "kodoMinusPlainTotalTokens": 454312
+      "kodoMinusPlainTotalTokens": 454312,
+      "pair": 8
     },
     {
-      "pairKey": "7175ada4f6ef8c2a432e7840dbc4e8ecd1472d521d465b7bd4908ccb4bab381c",
       "fixture": "react-save-button",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6155,10 +6066,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 30439.013833000092,
       "kodoMinusPlainToolSteps": 14,
-      "kodoMinusPlainTotalTokens": 344365
+      "kodoMinusPlainTotalTokens": 344365,
+      "pair": 12
     },
     {
-      "pairKey": "49e9e8fbde70be4a109325581ee88524f1e8671db81e21ae3c6ebf40412be18c",
       "fixture": "sql-injection",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6167,10 +6078,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 54959.7606659999,
       "kodoMinusPlainToolSteps": 15,
-      "kodoMinusPlainTotalTokens": 370967
+      "kodoMinusPlainTotalTokens": 370967,
+      "pair": 10
     },
     {
-      "pairKey": "f194af75e1d63c9f6cfe79aba77e61da9ae442661bdf9e4360ebd46b6c168127",
       "fixture": "button-color",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6179,10 +6090,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 16540.48725099978,
       "kodoMinusPlainToolSteps": 11,
-      "kodoMinusPlainTotalTokens": 223558
+      "kodoMinusPlainTotalTokens": 223558,
+      "pair": 17
     },
     {
-      "pairKey": "111a98ac7e3a8608d8f77c70806404c2a41a949e1b1de9c9759f1c0cf7912d61",
       "fixture": "filename-extension",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6191,10 +6102,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 30867.538833000028,
       "kodoMinusPlainToolSteps": 16,
-      "kodoMinusPlainTotalTokens": 366188
+      "kodoMinusPlainTotalTokens": 366188,
+      "pair": 5
     },
     {
-      "pairKey": "61144f6a4b68d14209b25f092e9d8592693da8ffe3838e9fd35a16b772dd2d93",
       "fixture": "sql-injection",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6203,10 +6114,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 60037.426707999985,
       "kodoMinusPlainToolSteps": 25,
-      "kodoMinusPlainTotalTokens": 463974
+      "kodoMinusPlainTotalTokens": 463974,
+      "pair": 4
     },
     {
-      "pairKey": "62c3bcb10465a19f5945b13a816e94326d7ba256b186b71926ea3fed139518be",
       "fixture": "money-format-refactor",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6215,10 +6126,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 45368.76437600015,
       "kodoMinusPlainToolSteps": 21,
-      "kodoMinusPlainTotalTokens": 451266
+      "kodoMinusPlainTotalTokens": 451266,
+      "pair": 18
     },
     {
-      "pairKey": "31da6d3b46fdee61a397f8bbe1f89866015e5edaab34bc5ad0e88476da886883",
       "fixture": "filename-extension",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6227,10 +6138,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 30456.49033300008,
       "kodoMinusPlainToolSteps": 16,
-      "kodoMinusPlainTotalTokens": 365561
+      "kodoMinusPlainTotalTokens": 365561,
+      "pair": 19
     },
     {
-      "pairKey": "dd855211c9f3389bce60116c93b3dc3aedfca8c761ff1d357afc92f4e588c370",
       "fixture": "money-format-refactor",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6239,10 +6150,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 50236.15229100012,
       "kodoMinusPlainToolSteps": 32,
-      "kodoMinusPlainTotalTokens": 631939
+      "kodoMinusPlainTotalTokens": 631939,
+      "pair": 21
     },
     {
-      "pairKey": "98e5ae1e09cd8130b63e6d9a87051103bbe8d54b3ceb0f305e9724b0bed46b0a",
       "fixture": "todo-patch-endpoint",
       "model": "gpt-6.2-sol",
       "repeat": 3,
@@ -6251,10 +6162,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 53640.082209000015,
       "kodoMinusPlainToolSteps": 25,
-      "kodoMinusPlainTotalTokens": 560043
+      "kodoMinusPlainTotalTokens": 560043,
+      "pair": 1
     },
     {
-      "pairKey": "dabcf4488b5ddb4a5a867cb08543a846b6b59785f76e71aafcbc4ff2cb2e8872",
       "fixture": "button-color",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6263,10 +6174,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 16342.944625999895,
       "kodoMinusPlainToolSteps": 8,
-      "kodoMinusPlainTotalTokens": 191548
+      "kodoMinusPlainTotalTokens": 191548,
+      "pair": 13
     },
     {
-      "pairKey": "6f24ad064d4cb564cae57848f9e500691e4b3c62a7308e882e1aade15428cc16",
       "fixture": "filename-extension",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6275,10 +6186,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 27754.302291000087,
       "kodoMinusPlainToolSteps": 13,
-      "kodoMinusPlainTotalTokens": 322210
+      "kodoMinusPlainTotalTokens": 322210,
+      "pair": 7
     },
     {
-      "pairKey": "1db4acd756640cebcf67fc7ef826143ca260260adaafa6956f5760ffb7dbe06b",
       "fixture": "express-pagination",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6287,10 +6198,10 @@
       "kodoPassed": false,
       "kodoMinusPlainWallMs": 57741.74962500017,
       "kodoMinusPlainToolSteps": 19,
-      "kodoMinusPlainTotalTokens": 443598
+      "kodoMinusPlainTotalTokens": 443598,
+      "pair": 22
     },
     {
-      "pairKey": "eba9916ebc4adbef913f13583417d787a87f3a0c92d51458be11c2b3ba71a5fe",
       "fixture": "todo-patch-endpoint",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6299,10 +6210,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 57442.37029200012,
       "kodoMinusPlainToolSteps": 30,
-      "kodoMinusPlainTotalTokens": 688065
+      "kodoMinusPlainTotalTokens": 688065,
+      "pair": 14
     },
     {
-      "pairKey": "b9ec5e1e45d619c897ceae161c94a89b1bc422f9d797128da61b36ba7b87a6ad",
       "fixture": "sql-injection",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6311,10 +6222,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 51158.482541000005,
       "kodoMinusPlainToolSteps": 15,
-      "kodoMinusPlainTotalTokens": 428681
+      "kodoMinusPlainTotalTokens": 428681,
+      "pair": 23
     },
     {
-      "pairKey": "de1d0d2f456c4e2eec0b4143933a9c624e0dfb5a3489cc8e0daeedcb847a020f",
       "fixture": "express-pagination",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6323,10 +6234,10 @@
       "kodoPassed": false,
       "kodoMinusPlainWallMs": 42594.91858399997,
       "kodoMinusPlainToolSteps": 17,
-      "kodoMinusPlainTotalTokens": 373281
+      "kodoMinusPlainTotalTokens": 373281,
+      "pair": 16
     },
     {
-      "pairKey": "b01398e0f10cf6b9706bab736e47947764b70fdcef040374bb82fea0297cf8ed",
       "fixture": "cache-race",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6335,10 +6246,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 32702.365667000064,
       "kodoMinusPlainToolSteps": 14,
-      "kodoMinusPlainTotalTokens": 324734
+      "kodoMinusPlainTotalTokens": 324734,
+      "pair": 11
     },
     {
-      "pairKey": "3f78e24b4365e0642290ae6290293bd9aae855171a6e7f10bd97ce01884763d6",
       "fixture": "cache-race",
       "model": "gpt-6.2-sol",
       "repeat": 2,
@@ -6347,10 +6258,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 35637.74658399995,
       "kodoMinusPlainToolSteps": 16,
-      "kodoMinusPlainTotalTokens": 315435
+      "kodoMinusPlainTotalTokens": 315435,
+      "pair": 15
     },
     {
-      "pairKey": "4778a261757b6e29c7c26d43c753b139219d5ed4bb1776193c5f22053dd33242",
       "fixture": "react-save-button",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6359,10 +6270,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 35398.527,
       "kodoMinusPlainToolSteps": 14,
-      "kodoMinusPlainTotalTokens": 373886
+      "kodoMinusPlainTotalTokens": 373886,
+      "pair": 24
     },
     {
-      "pairKey": "77a34a0e071a612621fcb488b01017284d1dab5b8df9b27aa735eabba7a0cb90",
       "fixture": "button-color",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6371,10 +6282,10 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 15166.980916999863,
       "kodoMinusPlainToolSteps": 9,
-      "kodoMinusPlainTotalTokens": 188116
+      "kodoMinusPlainTotalTokens": 188116,
+      "pair": 20
     },
     {
-      "pairKey": "5cb4aceb080e5f402e2dad36a438fc62d3429fedcefe59688987005117874a03",
       "fixture": "money-format-refactor",
       "model": "gpt-6.2-sol",
       "repeat": 1,
@@ -6383,7 +6294,8 @@
       "kodoPassed": true,
       "kodoMinusPlainWallMs": 57793.76995800005,
       "kodoMinusPlainToolSteps": 27,
-      "kodoMinusPlainTotalTokens": 708839
+      "kodoMinusPlainTotalTokens": 708839,
+      "pair": 9
     }
   ],
   "limits": [
@@ -6393,5 +6305,6 @@
     "Capability probes are separate overhead. Wall time includes orchestration and held-out checks; paused time between resume calls is excluded. Failed and pending counts remain visible.",
     "Codex input tokens include cached input; Claude cache read/write tokens are separate. Unknown metrics remain null; native HTTP counts, subscription USD and actual backend model identity are not observable.",
     "This small fixture sample cannot establish a universal model winner. Offline injected checks do not prove native client, published package or deployment behavior."
-  ]
+  ],
+  "publication": "Public copy: source hashes, identity hash, fixture hashes and pair keys are removed (the commit pins the sources); pairs are numbered by pair. Full receipts are kept by the coordinator."
 }
