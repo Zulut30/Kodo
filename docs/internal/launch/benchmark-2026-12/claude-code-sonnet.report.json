@@ -1,0 +1,6392 @@
+{
+  "schemaVersion": 1,
+  "benchmarkId": "a4069d48-6578-471b-8b55-1fd1294d5fc0",
+  "identityHash": "400038b78747b88308ef224c0f4c0be816e901d0b37eec21a0a0ec5e7ab07137",
+  "complete": true,
+  "methodology": "paired-native-engine-heldout-v1",
+  "options": {
+    "client": "claude-code",
+    "models": [
+      "sonnet"
+    ],
+    "mode": "quick",
+    "repeats": 3,
+    "seed": 1,
+    "fixtures": [
+      "button-color",
+      "filename-extension",
+      "express-pagination",
+      "todo-patch-endpoint",
+      "react-save-button",
+      "money-format-refactor",
+      "sql-injection",
+      "cache-race"
+    ]
+  },
+  "engine": {
+    "version": "2.0.0-rc.1",
+    "commit": "9147eae1ecdb169dd51e03cbf1c457a474d0ef85",
+    "sources": {
+      "runtime/benchmark.mjs": "45703a933a8ed195a18e5e20d706079c7858a5e208da900be886b753f1d36957",
+      "runtime/benchmark-cli.mjs": "7d12c4af5192a7fdda8628fdb923344f9ef0a919bc186c4e5c7274d477425614",
+      "runtime/benchmark-fixtures.mjs": "eecaf54590bea05c35b74ccd6b7212d64b9b88796050e2024249b256724eed8b",
+      "runtime/benchmark-fixture-data.mjs": "b287a505eaedbce883c4e86113bc327a868ff96d9d992dea6b503aa8ce7ef704",
+      "runtime/benchmark-oracle.mjs": "d544308d2b6abdbd10c926c2e50107d4a1321529a7431e65638a19c1ce9ad875",
+      "runtime/engine.mjs": "4713e0f9f64c2e315b5aac83cdf75a336981a0231351959663a445f4660762a7",
+      "runtime/engine-core.mjs": "21287ad4c12ed26d9fce27c8e48c5e3690a30f2dcfc03bf3bfc4a9da42e78aba",
+      "runtime/engine-run-preparation.mjs": "5ff87029ffd5bbef9c7e61a8144bff809d0a7cd1342c7f6de5a7f79946a90f2f",
+      "runtime/engine-services.mjs": "af1455a8926fadacce4b86e2ce695cd01cf52031881e5cd3fb543210ede239d5",
+      "runtime/engine-verification-helpers.mjs": "52e82ce716d1e7990a857cea369d15ffbac6c32a0dcd403fcdbb12bd5787cd14",
+      "runtime/worker-environment.mjs": "ae8952dbf07e31d55a4360438947fd4c76ec0a08d50a1f11af4c5bd931de0666",
+      "runtime/engine-planning.mjs": "dbd12c087fc5a76d000faa67a75e007ba782406b01920a57ba847d6c743b8cd9",
+      "runtime/engine-execution.mjs": "8e740a54b2b8024a309f35c939835b9869713d4400759b777736aa283721d59a",
+      "runtime/engine-jobs.mjs": "99e7ef852b97c852f443aff3e959b6bef4cd3fe47ab73f08025e8f6b65005ee5",
+      "runtime/fast-path.mjs": "8ead19064b9c2b9a5215578f887000c07dc65561b0b7fbc06bffe2400c205819",
+      "runtime/context-manifest.mjs": "350c22fb54eafd6ffc2941e6df8b3946a58328c4c2e1e644545a2ed83d886654",
+      "runtime/api-cards.mjs": "b2dea864e4c1f4154723bc6576ca529941a08cd69f48dfdbd14e2e1e94c1f69d",
+      "runtime/api-cards-js.mjs": "c3845ed584846c23abe8b0635112a6f45167b0f49985dbbb1e5c3881fd03cd44",
+      "runtime/api-cards-rust.mjs": "c35a859d657700f352b49403c7a30d8d6105cfed978dccfea589fcf812a6812d",
+      "runtime/api-cards-lexical.mjs": "580d5fb8ee22e653da1e32392268dc1a1e4928ddefb1eab05493a11f6232e8a5",
+      "runtime/behavior-gate.mjs": "d429d4b53640d822ad46db6601007327287c7776de2d7fa94f53c1f7cd1b3ca1",
+      "runtime/behavior-scanners.mjs": "2daef1d6d468406abf1711599471f1c6f6a461f5828c505a3c0db02cdd40197a",
+      "runtime/behavior-rust.mjs": "d20779a0657cb79e346d11062aae4f4b5f10e785cb859f8619178562c48d300e",
+      "runtime/behavior-rust-registry.mjs": "09a92f71738b5b6c30939be72700178fb2566dc9826a0ef28c03e37fce31f899",
+      "runtime/watchdog.mjs": "dad43dc183e22abf10cd0b10caecd3443e45461a487e0e084ac569a749c6ae81",
+      "runtime/engine-verification.mjs": "b3c772dd5d776d5d87792ab2e959b0e4c61268271655e85a06d3b81986165a04",
+      "runtime/task-fast-checks.mjs": "89402d66d8635da2265835f6e660b3e06f8cb9aa9107d7e3113c5095e7ff326e",
+      "runtime/task-fast-counting.mjs": "3d43c4659fef2c9d14cc379784bc0bd452820e125225859d62907120e2ce5e56",
+      "runtime/test-count-reporter.mjs": "34f37ef260d02bd19aeea13e3ad93c682d58345889886cff31d67f99fa21698f",
+      "runtime/modes.mjs": "51c230bd4409979426b05257030c95375cb5eb1fc8d8986f8ae7cf73ba8cf219",
+      "runtime/providers.mjs": "238fb123d044998436726052e8bbbee2bea5965c5fdcea9a45b0ec390db1ad4e",
+      "runtime/metrics.mjs": "b71833f83434c26032cb82a77ddee1838bc46443c06e4427bd6e95c9bf4e4076",
+      "runtime/command.mjs": "a30696259d41f02255b875f0b8a61ab0742a4fcee44ff86af34074ade53d71ba",
+      "runtime/config.mjs": "b1a97d85f012f907732c9e4ade21ba25efa720478c3a9810e95a500c367fefd3",
+      "runtime/workspace.mjs": "3592ebe407169d881b84567ad286c8fb291103672e81ceb49d517c45e7290a0d",
+      "runtime/task-context.mjs": "d4f5c7d26a2d4323c4be98176a4ad3a02749fe7452c8de302a1b125a680179ba",
+      "third-party-skills.lock.json": "246785ba8d6e097fbc92a0fd3afb111217f00f3ab3050bae201dcb8391d29dc3"
+    }
+  },
+  "clientVersion": "2.1.328",
+  "pause": null,
+  "excludedModels": [],
+  "probeMetrics": {
+    "sessions": 1,
+    "durationMs": 2724.6031669999998,
+    "toolSteps": 1,
+    "promptBytes": null,
+    "contextOriginalBytes": null,
+    "contextSentBytes": null,
+    "nativeRequestCount": null,
+    "usage": {
+      "inputTokens": 2,
+      "cachedInputTokens": null,
+      "outputTokens": 52,
+      "cacheReadTokens": 5882,
+      "cacheWriteTokens": 1133,
+      "totalTokens": 7069,
+      "semantics": "cache-read-and-write-separate-from-input",
+      "source": "aggregate"
+    },
+    "completeness": {
+      "durationMs": {
+        "known": 1,
+        "total": 1,
+        "complete": true
+      },
+      "toolSteps": {
+        "known": 1,
+        "total": 1,
+        "complete": true
+      },
+      "promptBytes": {
+        "known": 0,
+        "total": 1,
+        "complete": false
+      },
+      "contextOriginalBytes": {
+        "known": 0,
+        "total": 1,
+        "complete": false
+      },
+      "contextSentBytes": {
+        "known": 0,
+        "total": 1,
+        "complete": false
+      },
+      "nativeRequestCount": {
+        "known": 0,
+        "total": 1,
+        "complete": false
+      },
+      "usage": {
+        "inputTokens": {
+          "known": 1,
+          "total": 1,
+          "complete": true
+        },
+        "cachedInputTokens": {
+          "known": 0,
+          "total": 1,
+          "complete": false
+        },
+        "outputTokens": {
+          "known": 1,
+          "total": 1,
+          "complete": true
+        },
+        "cacheReadTokens": {
+          "known": 1,
+          "total": 1,
+          "complete": true
+        },
+        "cacheWriteTokens": {
+          "known": 1,
+          "total": 1,
+          "complete": true
+        },
+        "totalTokens": {
+          "known": 1,
+          "total": 1,
+          "complete": true
+        }
+      }
+    }
+  },
+  "trials": [
+    {
+      "trialId": "e81810dd3cef5f771eaa61aa2b7a76bb",
+      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 34086.494209,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 34086.494209
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 32942.437583,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 4063,
+          "cacheReadTokens": 86748,
+          "cacheWriteTokens": 42186,
+          "totalTokens": 133011,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "d8dbce8eb4c6db0093bc054dc76d7322",
+      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 15174.908958,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 15174.908958
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 14949.298000000003,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 2136,
+          "cacheReadTokens": 28059,
+          "cacheWriteTokens": 4241,
+          "totalTokens": 34442,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "162be21d5a66bf250702c44668dedce2",
+      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 15982.314625000006,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 15982.314625000006
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 15876.6665,
+        "toolSteps": 5,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1490,
+          "cacheReadTokens": 48812,
+          "cacheWriteTokens": 3074,
+          "totalTokens": 53386,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "f4dd98f47a807a25042265272170f097",
+      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 33300.075500000006,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 33300.075500000006
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 32397.28104100001,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 3663,
+          "cacheReadTokens": 84829,
+          "cacheWriteTokens": 39452,
+          "totalTokens": 127958,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "e7fe898fde2074bd3cf25181946e7f2f",
+      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 25315.264582999996,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 25315.264582999996
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 24456.697125000006,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 2429,
+          "cacheReadTokens": 49466,
+          "cacheWriteTokens": 35325,
+          "totalTokens": 87230,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "0074e6c30d607a7bec835c20be7dadb1",
+      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 11625.38066699999,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 11625.38066699999
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 11515.752415999988,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 1268,
+          "cacheReadTokens": 27657,
+          "cacheWriteTokens": 3079,
+          "totalTokens": 32010,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "790bd8deaf8e97674a3336c9f2d03086",
+      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 21056.442665999988,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 21056.442665999988
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 20150.217999999993,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1603,
+          "cacheReadTokens": 49286,
+          "cacheWriteTokens": 34892,
+          "totalTokens": 85791,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "a71e840f5a6fba4b155503056bc97cdd",
+      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 13464.54241699999,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13464.54241699999
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 13356.366416000004,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1446,
+          "cacheReadTokens": 38623,
+          "cacheWriteTokens": 2948,
+          "totalTokens": 43025,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "0486a9929c9ebaf15897a159f9c2f569",
+      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 40036.28012500002,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 40036.28012500002
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 39153.208208000025,
+        "toolSteps": 16,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 18,
+          "cachedInputTokens": null,
+          "outputTokens": 4562,
+          "cacheReadTokens": 128471,
+          "cacheWriteTokens": 44103,
+          "totalTokens": 177154,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "c013b5c5da93df949122257e12c7d275",
+      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 31030.03558299999,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 31030.03558299999
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 30172.265748999984,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 3317,
+          "cacheReadTokens": 84299,
+          "cacheWriteTokens": 39119,
+          "totalTokens": 126749,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "521024b8e5cba56e2d5e6bc74f66248b",
+      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 52535.40725000002,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 52535.40725000002
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 51695.00895800005,
+        "toolSteps": 11,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 24,
+          "cachedInputTokens": null,
+          "outputTokens": 5669,
+          "cacheReadTokens": 167388,
+          "cacheWriteTokens": 44017,
+          "totalTokens": 217098,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "2ce996525284539549d96f96aae0fe5a",
+      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 35172.09029200004,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 35172.09029200004
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 34267.48608200002,
+        "toolSteps": 8,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 12,
+          "cachedInputTokens": null,
+          "outputTokens": 3763,
+          "cacheReadTokens": 65137,
+          "cacheWriteTokens": 37576,
+          "totalTokens": 106488,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "fbe810803a8ac7af0bcc996219b07a9e",
+      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 27065.942584000004,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 27065.942584000004
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 26171.87062599999,
+        "toolSteps": 7,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 12,
+          "cachedInputTokens": null,
+          "outputTokens": 2595,
+          "cacheReadTokens": 65191,
+          "cacheWriteTokens": 36485,
+          "totalTokens": 104283,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "79559bacf3823d8c1bd6d8a5b2c8b7bb",
+      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 12137.027000000002,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 12137.027000000002
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 12031.084957999992,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1139,
+          "cacheReadTokens": 48391,
+          "cacheWriteTokens": 2683,
+          "totalTokens": 52223,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "561d5a657315ae79dc54d202ca07bc82",
+      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 34591.378749999974,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 34591.378749999974
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 33542.35162500007,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 4272,
+          "cacheReadTokens": 86725,
+          "cacheWriteTokens": 42365,
+          "totalTokens": 133376,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "3f3920587eee0c813a5425d45584e8d0",
+      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 11854.616249999963,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 11854.616249999963
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 11746.64962500002,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 1429,
+          "cacheReadTokens": 27686,
+          "cacheWriteTokens": 2847,
+          "totalTokens": 31968,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "d33bba9ade5e04f54576ab246c65ac27",
+      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 12443.808332999994,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 12443.808332999994
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 2,
+        "durationMs": 11571.207749999943,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 966,
+          "cacheReadTokens": 61157,
+          "cacheWriteTokens": 24060,
+          "totalTokens": 86193,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 2,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 0,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "e5cf2a26b60f6159225bb5b10c7eaa5c",
+      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 39554.997417000006,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 39554.997417000006
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 38485.22304200003,
+        "toolSteps": 11,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 18,
+          "cachedInputTokens": null,
+          "outputTokens": 4663,
+          "cacheReadTokens": 133398,
+          "cacheWriteTokens": 43091,
+          "totalTokens": 181170,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "d4da8fe601f776ef0028e76d3e6ae5e2",
+      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 33939.48324999999,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "failed",
+          "durationMs": 33939.48324999999,
+          "error": {
+            "code": "blocked"
+          }
+        }
+      ],
+      "execution": {
+        "succeeded": false,
+        "error": {
+          "code": "blocked"
+        }
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": false,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 33041.47875000007,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 3635,
+          "cacheReadTokens": 50553,
+          "cacheWriteTokens": 36985,
+          "totalTokens": 91183,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "c89f5aa5fd7a50149af5a1e7d5f7db1d",
+      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 27184.585708,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 27184.585708
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 26279.625457999995,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 12,
+          "cachedInputTokens": null,
+          "outputTokens": 2888,
+          "cacheReadTokens": 68776,
+          "cacheWriteTokens": 38422,
+          "totalTokens": 110098,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "0cf3e778560c65da438015fc056173a3",
+      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 7499.918916000053,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 7499.918916000053
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 7415.248125000042,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 550,
+          "cacheReadTokens": 26647,
+          "cacheWriteTokens": 1925,
+          "totalTokens": 29128,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "83ab0cad4fe879842ec0684b946ec97e",
+      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 7188.891291999957,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 7188.891291999957
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 7088.329999999958,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 595,
+          "cacheReadTokens": 26830,
+          "cacheWriteTokens": 1834,
+          "totalTokens": 29265,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "ca1704f4f3188209d9800d398ede5212",
+      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 11594.465624999953,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 11594.465624999953
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 11501.10016599996,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1304,
+          "cacheReadTokens": 37529,
+          "cacheWriteTokens": 2659,
+          "totalTokens": 41500,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "ce6f7406da8fba4cca8e8bc7402194b9",
+      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 13803.363250000053,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13803.363250000053
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 13696.257834000047,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1370,
+          "cacheReadTokens": 52011,
+          "cacheWriteTokens": 4963,
+          "totalTokens": 58354,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "e626b8f7f07ff6d952154c4d91f7a22f",
+      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 7356.528208000003,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 7356.528208000003
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 7256.711082999944,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 643,
+          "cacheReadTokens": 26844,
+          "cacheWriteTokens": 1903,
+          "totalTokens": 29396,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "bef450e0322634f799712cc4305b928c",
+      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 12828.327750000055,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 12828.327750000055
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 2,
+        "durationMs": 11985.536917000078,
+        "toolSteps": 7,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 996,
+          "cacheReadTokens": 61200,
+          "cacheWriteTokens": 24092,
+          "totalTokens": 86298,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 2,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 0,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "abb66c1d8e500aedb13236f2627f20be",
+      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 11785.624750000075,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 11785.624750000075
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 11684.234167000046,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1320,
+          "cacheReadTokens": 39607,
+          "cacheWriteTokens": 4002,
+          "totalTokens": 44937,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "8987875c876bc1cf65be6a30c818df7a",
+      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 26914.094207999995,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 26914.094207999995
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 26114.414916999987,
+        "toolSteps": 10,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 16,
+          "cachedInputTokens": null,
+          "outputTokens": 2557,
+          "cacheReadTokens": 104029,
+          "cacheWriteTokens": 40331,
+          "totalTokens": 146933,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "76de046d0af8129379ffa0c0d8571c94",
+      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 15535.833999999915,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 15535.833999999915
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 15321.729249999975,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 2118,
+          "cacheReadTokens": 28037,
+          "cacheWriteTokens": 4176,
+          "totalTokens": 34337,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "4df620ef728fd1db104eed8ae1241b44",
+      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 20426.113957999973,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 20426.113957999973
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 19612.693582999986,
+        "toolSteps": 6,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1838,
+          "cacheReadTokens": 49357,
+          "cacheWriteTokens": 35111,
+          "totalTokens": 86316,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "ce57cd2127803f1ba10ae4c13c32c5fc",
+      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 7349.280665999977,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 7349.280665999977
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 7265.74762499996,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 546,
+          "cacheReadTokens": 26669,
+          "cacheWriteTokens": 1957,
+          "totalTokens": 29178,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "2d7f32fc0a1519caecef3dc2c8d10e71",
+      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 23832.26787500002,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 23832.26787500002
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 23039.371916000033,
+        "toolSteps": 8,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 2278,
+          "cacheReadTokens": 83740,
+          "cacheWriteTokens": 36889,
+          "totalTokens": 122921,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "85939db11169cdc45ee707b9d1096903",
+      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 23220.255915999995,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 23220.255915999995
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 22408.921709000133,
+        "toolSteps": 7,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 2147,
+          "cacheReadTokens": 84791,
+          "cacheWriteTokens": 39903,
+          "totalTokens": 126855,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "a900ceeb1dc8804ed72f7a3ea8c1b977",
+      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
+      "fixture": "filename-extension",
+      "fixtureHash": "8bc9b0f3b9841c1a3fc82603ff259d8057184966c0e3a01babf1240637669022",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "61b30bf171cc5d937e40e78324049cde88b5448a",
+      "wallMs": 7691.672291000024,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 7691.672291000024
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 7557.138666999992,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 659,
+          "cacheReadTokens": 26850,
+          "cacheWriteTokens": 1913,
+          "totalTokens": 29428,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "0b4f0e7394d7f85bbf98c6b629599505",
+      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 13633.902208000072,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13633.902208000072
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 13515.098084000056,
+        "toolSteps": 5,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1314,
+          "cacheReadTokens": 38435,
+          "cacheWriteTokens": 2775,
+          "totalTokens": 42532,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "53809913a70398916f04a7dd3ae8474a",
+      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 13506.922791999998,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13506.922791999998
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 2,
+        "durationMs": 12694.103917,
+        "toolSteps": 7,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1029,
+          "cacheReadTokens": 61144,
+          "cacheWriteTokens": 24091,
+          "totalTokens": 86274,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 2,
+            "total": 2,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 2,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 2,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 2,
+              "total": 2,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 0,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "9c96da660048043b838aced4a41b4384",
+      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
+      "fixture": "todo-patch-endpoint",
+      "fixtureHash": "b5713070b1555b74c598f33b6333f6ee58e657c50313096e6bc5471b1f8372ca",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "fc0215da040572e1a92a277d0d773cadb51f4db3",
+      "wallMs": 16026.722792000044,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 16026.722792000044
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 15806.12741700001,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 2211,
+          "cacheReadTokens": 28027,
+          "cacheWriteTokens": 4255,
+          "totalTokens": 34499,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "04114cdd69da4460955e88dc14eaf5f3",
+      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 30656.009290999966,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 30656.009290999966
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 29859.745084000053,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 16,
+          "cachedInputTokens": null,
+          "outputTokens": 3024,
+          "cacheReadTokens": 103079,
+          "cacheWriteTokens": 38446,
+          "totalTokens": 144565,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "323acfbb04fa32ac09f7f6d32f7ff5dd",
+      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
+      "fixture": "sql-injection",
+      "fixtureHash": "e823661a5f2cafbab78b99b12473e42b4fe5a0e4d4e538ed40f9768362e71247",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "203ec8ca85bb42cf5e9a8e6b307424e7d691c046",
+      "wallMs": 13266.062750000041,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13266.062750000041
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 13169.789666000055,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1508,
+          "cacheReadTokens": 38198,
+          "cacheWriteTokens": 2762,
+          "totalTokens": 42476,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "970ac51efb4ef8fc2bbededaa1d4c835",
+      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 28729.306125000003,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 28729.306125000003
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 27936.082874999964,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 16,
+          "cachedInputTokens": null,
+          "outputTokens": 2847,
+          "cacheReadTokens": 101706,
+          "cacheWriteTokens": 37484,
+          "totalTokens": 142053,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "187438634bc715ed9c9a941f3d891b87",
+      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 3,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 33634.91729100002,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 33634.91729100002
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 32813.13537500019,
+        "toolSteps": 9,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 14,
+          "cachedInputTokens": null,
+          "outputTokens": 3649,
+          "cacheReadTokens": 89266,
+          "cacheWriteTokens": 42186,
+          "totalTokens": 135115,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "7c27d5d9e4106950206c9463722e0740",
+      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "kodo",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 27722.47325000004,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 27722.47325000004
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 3,
+        "durationMs": 26914.25537600019,
+        "toolSteps": 8,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 12,
+          "cachedInputTokens": null,
+          "outputTokens": 3035,
+          "cacheReadTokens": 72157,
+          "cacheWriteTokens": 41568,
+          "totalTokens": 116772,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 3,
+            "total": 3,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 3,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 3,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 3,
+              "total": 3,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": {
+          "assessment": 1,
+          "analysis": 0,
+          "research": 0,
+          "routing": 0,
+          "discovery": 1
+        },
+        "researchRequests": 0
+      }
+    },
+    {
+      "trialId": "13aeb5b9b97f4e5732a3b8ca5a4018e2",
+      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
+      "fixture": "express-pagination",
+      "fixtureHash": "698d67b0f24fe4d095392778425adb0adb75c2d39853486c286194bc62219164",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "a60a28becaecb62e248e098dafe38f69d307e80f",
+      "wallMs": 14344.15387499996,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 14344.15387499996
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 14249.911916999961,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 1642,
+          "cacheReadTokens": 27824,
+          "cacheWriteTokens": 3362,
+          "totalTokens": 32834,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "2488f989fb4ae6f6ff20495497c326dc",
+      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 12309.761541999993,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 12309.761541999993
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 12213.774333999958,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 1340,
+          "cacheReadTokens": 27655,
+          "cacheWriteTokens": 3000,
+          "totalTokens": 32001,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "57ff8d4926e436de0373c18a3a6ad725",
+      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
+      "fixture": "cache-race",
+      "fixtureHash": "244c00894f5eac65f5bdc9f6936495392a0c425595666196105e97653aab90b7",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 2,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "24e6b8008fd9e52522e5c7e247a9be0d32532000",
+      "wallMs": 10981.39837499999,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 10981.39837499999
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 10866.991041000001,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 1208,
+          "cacheReadTokens": 27651,
+          "cacheWriteTokens": 2926,
+          "totalTokens": 31791,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "232e7de01be728977c01734d90017a82",
+      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
+      "fixture": "react-save-button",
+      "fixtureHash": "901b140670746b419ff829bee37f87113835fb03e7e38f0b225a13c8b3e03b95",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "ef846b2259b6b323c51a83610e51a676667121b9",
+      "wallMs": 13047.10245799995,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 13047.10245799995
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 12943.101957999985,
+        "toolSteps": 4,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 10,
+          "cachedInputTokens": null,
+          "outputTokens": 1252,
+          "cacheReadTokens": 48409,
+          "cacheWriteTokens": 2803,
+          "totalTokens": 52474,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "db5f83280888bf36f8807cfc22aeaeb5",
+      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
+      "fixture": "button-color",
+      "fixtureHash": "64b07eb903824d5bb84ec362b20eaa6f50c3f1c4b2ffb80d89d4053f3ecd7672",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "32b9916d7f46e7977ff4acbdcd7da35edd7cd4c1",
+      "wallMs": 6844.161083000014,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 6844.161083000014
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 6730.144040999934,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 6,
+          "cachedInputTokens": null,
+          "outputTokens": 503,
+          "cacheReadTokens": 26657,
+          "cacheWriteTokens": 1919,
+          "totalTokens": 29085,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    },
+    {
+      "trialId": "638f061404945707e95eb3d8299daf53",
+      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
+      "fixture": "money-format-refactor",
+      "fixtureHash": "8b9e2ece5993e480c0ece4da029283ea650ab1d70e77bc6f5a0d177f43075b71",
+      "model": "sonnet",
+      "reportedModels": [
+        "sonnet"
+      ],
+      "repeat": 1,
+      "condition": "plain",
+      "status": "completed",
+      "initialCommit": "f7882967d406fab7b62213a8cf41ba1180471bc8",
+      "wallMs": 11581.350790999946,
+      "attempts": [
+        {
+          "number": 1,
+          "status": "completed",
+          "durationMs": 11581.350790999946
+        }
+      ],
+      "execution": {
+        "succeeded": true,
+        "error": null
+      },
+      "correctness": {
+        "passed": true,
+        "code": "passed"
+      },
+      "scope": {
+        "passed": true,
+        "violations": 0
+      },
+      "passed": true,
+      "metrics": {
+        "sessions": 1,
+        "durationMs": 11453.948291999986,
+        "toolSteps": 3,
+        "promptBytes": null,
+        "contextOriginalBytes": null,
+        "contextSentBytes": null,
+        "nativeRequestCount": null,
+        "usage": {
+          "inputTokens": 8,
+          "cachedInputTokens": null,
+          "outputTokens": 1171,
+          "cacheReadTokens": 39506,
+          "cacheWriteTokens": 3848,
+          "totalTokens": 44533,
+          "semantics": "cache-read-and-write-separate-from-input",
+          "source": "aggregate"
+        },
+        "completeness": {
+          "durationMs": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "toolSteps": {
+            "known": 1,
+            "total": 1,
+            "complete": true
+          },
+          "promptBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextOriginalBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "contextSentBytes": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "nativeRequestCount": {
+            "known": 0,
+            "total": 1,
+            "complete": false
+          },
+          "usage": {
+            "inputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cachedInputTokens": {
+              "known": 0,
+              "total": 1,
+              "complete": false
+            },
+            "outputTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheReadTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "cacheWriteTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            },
+            "totalTokens": {
+              "known": 1,
+              "total": 1,
+              "complete": true
+            }
+          }
+        },
+        "coordinatorLogicalCalls": null,
+        "researchRequests": null
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "model": "sonnet",
+      "condition": "plain",
+      "total": 24,
+      "completed": 24,
+      "passed": 24,
+      "failed": 0,
+      "pending": 0,
+      "passRate": 1,
+      "knownWallCount": 24,
+      "medianWallMs": 11995.821624999982,
+      "medianPassingWallMs": 11995.821624999982
+    },
+    {
+      "model": "sonnet",
+      "condition": "kodo",
+      "total": 24,
+      "completed": 24,
+      "passed": 23,
+      "failed": 1,
+      "pending": 0,
+      "passRate": 0.9583333333333334,
+      "knownWallCount": 24,
+      "medianWallMs": 28225.88968750002,
+      "medianPassingWallMs": 27722.47325000004
+    }
+  ],
+  "pairedDeltas": [
+    {
+      "pairKey": "ef2af87c8ab7640c56bcc0622dad1f9eb76a6ca25d7406316012bb8e1240156f",
+      "fixture": "todo-patch-endpoint",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 19416.469791999974,
+      "kodoMinusPlainToolSteps": 5,
+      "kodoMinusPlainTotalTokens": 98934
+    },
+    {
+      "pairKey": "0e3fadd04c68f7269f721020d073ce98d22ffdd1fc9536bec43e9bbc6dc037e3",
+      "fixture": "react-save-button",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 36553.09262500001,
+      "kodoMinusPlainToolSteps": 6,
+      "kodoMinusPlainTotalTokens": 163712
+    },
+    {
+      "pairKey": "223b902e8c75e98725ad48e7c996fd0478764b7d90215fc00b534e5839ec1485",
+      "fixture": "cache-race",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 23546.709625000047,
+      "kodoMinusPlainToolSteps": 4,
+      "kodoMinusPlainTotalTokens": 74478
+    },
+    {
+      "pairKey": "9fb50ddb3a7488b95f9d6c1e44c861cb24dee469f03e9d69c4d2b65f8a206aee",
+      "fixture": "express-pagination",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 15264.763708000013,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 99028
+    },
+    {
+      "pairKey": "a176c3066c17f1d18a1888344ec08f0b39327ef02019ccc24bb778aea64e2987",
+      "fixture": "react-save-button",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 21497.890291000018,
+      "kodoMinusPlainToolSteps": 5,
+      "kodoMinusPlainTotalTokens": 82892
+    },
+    {
+      "pairKey": "a5d95b2d4c9a5a6f9f09508ac94fcbb4c75fe4fc4eadf8c7b3fca5bb0228af5b",
+      "fixture": "sql-injection",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 19175.419333000027,
+      "kodoMinusPlainToolSteps": 6,
+      "kodoMinusPlainTotalTokens": 94781
+    },
+    {
+      "pairKey": "2a1c827d56786c58363eb8a34ddbef1f7e5e220df895b38774d62e798400b38d",
+      "fixture": "button-color",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 6007.003875999944,
+      "kodoMinusPlainToolSteps": 4,
+      "kodoMinusPlainTotalTokens": 57146
+    },
+    {
+      "pairKey": "6e18152b9a00ee766de347bfe7b08553e356d07a77b51ca24949637269d04e7f",
+      "fixture": "filename-extension",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 18126.37329100004,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 57965
+    },
+    {
+      "pairKey": "ae8afdb15d6ced1ecf92b5375943717276bd3cf02d9c549bcb414ac73733c13d",
+      "fixture": "sql-injection",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 21705.609875000053,
+      "kodoMinusPlainToolSteps": 6,
+      "kodoMinusPlainTotalTokens": 86458
+    },
+    {
+      "pairKey": "cdad3f0b5836adf9a6b437efcc04043a88f2f681b3b659f8f6015faaebcbd55a",
+      "fixture": "money-format-refactor",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 9416.892665999942,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 68501
+    },
+    {
+      "pairKey": "638a013db0cfb177ca288a6d9ee1033846494be504a94d4c914251f0df6341fb",
+      "fixture": "filename-extension",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 13069.58574999997,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 56920
+    },
+    {
+      "pairKey": "c93f671d9676af6fccce6c54ed22e8cacc8ad60b97ae22c957d13a7c6d9a306a",
+      "fixture": "money-format-refactor",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 15128.46945799992,
+      "kodoMinusPlainToolSteps": 7,
+      "kodoMinusPlainTotalTokens": 101996
+    },
+    {
+      "pairKey": "d812f51e045b6067dec8c4faac4b6df5f1376327d1a30edcca986e501919a4c3",
+      "fixture": "todo-patch-endpoint",
+      "model": "sonnet",
+      "repeat": 3,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 18550.66020900008,
+      "kodoMinusPlainToolSteps": 5,
+      "kodoMinusPlainTotalTokens": 98674
+    },
+    {
+      "pairKey": "98681c0c4f942e8d50a877da0095720b50b0f1b16392f18add7cae22472d35da",
+      "fixture": "button-color",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 5094.527667000017,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 57015
+    },
+    {
+      "pairKey": "3e3af8e28b1dc0f043d72c5314b9bcd1f875a4bc4ab2fff6ec7aa3eef0685bb3",
+      "fixture": "filename-extension",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 13364.770374999964,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 56363
+    },
+    {
+      "pairKey": "66d3e96926cc85914de87b6af6b249c1138914d5e99407fac00b0e51c240e1e5",
+      "fixture": "express-pagination",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 10198.365666999947,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 80389
+    },
+    {
+      "pairKey": "be7c20c3e8c537767584f251001b6f4ac1626b33863444002dafcf5b6ee754a0",
+      "fixture": "todo-patch-endpoint",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 23528.27462499996,
+      "kodoMinusPlainToolSteps": 7,
+      "kodoMinusPlainTotalTokens": 146671
+    },
+    {
+      "pairKey": "0e33af9afeff9ec05cf8f16abd378d9d70a943d19bec3a7f588f488f71a39dfa",
+      "fixture": "sql-injection",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 17389.946540999925,
+      "kodoMinusPlainToolSteps": 6,
+      "kodoMinusPlainTotalTokens": 102089
+    },
+    {
+      "pairKey": "837da2e3d891498eba0306c4971d6bdd1a07115ab3e3c653a3729be04d8ddd0d",
+      "fixture": "express-pagination",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 12840.431833000039,
+      "kodoMinusPlainToolSteps": 5,
+      "kodoMinusPlainTotalTokens": 77264
+    },
+    {
+      "pairKey": "7fca218d4278c3afec5e8901ec464eedf2441d5cabbe4d24e7ff6dd53d0478f9",
+      "fixture": "cache-race",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 14756.181042000011,
+      "kodoMinusPlainToolSteps": 3,
+      "kodoMinusPlainTotalTokens": 72282
+    },
+    {
+      "pairKey": "24c3258110b9f5c38f630bafc5c3176731a3e7894f62c50ae74d02f44b4b158f",
+      "fixture": "cache-race",
+      "model": "sonnet",
+      "repeat": 2,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": false,
+      "kodoMinusPlainWallMs": 22958.084875,
+      "kodoMinusPlainToolSteps": 2,
+      "kodoMinusPlainTotalTokens": 59392
+    },
+    {
+      "pairKey": "53b83b01eb5278f3d6e8375e4338f2ea473ebfbc14edc8f1d91db15eb8280d4f",
+      "fixture": "react-save-button",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 14675.370792000089,
+      "kodoMinusPlainToolSteps": 4,
+      "kodoMinusPlainTotalTokens": 64298
+    },
+    {
+      "pairKey": "3716725c3e84039c49878e7a90bca6b7e0fc79e412877a607070490f2d992437",
+      "fixture": "button-color",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 5984.166667000041,
+      "kodoMinusPlainToolSteps": 4,
+      "kodoMinusPlainTotalTokens": 57213
+    },
+    {
+      "pairKey": "31488a5330dd0c1266543c9ab84fd9eea61378ab5518bf9175836c7403f50b1b",
+      "fixture": "money-format-refactor",
+      "model": "sonnet",
+      "repeat": 1,
+      "complete": true,
+      "plainPassed": true,
+      "kodoPassed": true,
+      "kodoMinusPlainWallMs": 28454.929334000073,
+      "kodoMinusPlainToolSteps": 13,
+      "kodoMinusPlainTotalTokens": 132621
+    }
+  ],
+  "limits": [
+    "Kodo adds its pinned default skills, orchestration, mandatory checks and independent review to the same task prompt, source and native tool permissions.",
+    "Serial paired trials use separate repos, sessions, state, knowledge and cache; subscription account and native client installation remain shared. Backend caching cannot be reset.",
+    "Native memory generation and use are disabled per invocation in both conditions; subscription credential files are not copied into fixtures.",
+    "Capability probes are separate overhead. Wall time includes orchestration and held-out checks; paused time between resume calls is excluded. Failed and pending counts remain visible.",
+    "Codex input tokens include cached input; Claude cache read/write tokens are separate. Unknown metrics remain null; native HTTP counts, subscription USD and actual backend model identity are not observable.",
+    "This small fixture sample cannot establish a universal model winner. Offline injected checks do not prove native client, published package or deployment behavior."
+  ]
+}
