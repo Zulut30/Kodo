@@ -48,7 +48,9 @@ function sandbox(entries) {
 async function settle(box, expression) {
   const name = '__result_' + require('node:crypto').randomBytes(8).toString('hex');
   box.run('(' + expression + ').then(value => { globalThis.' + name + ' = String(value); }, () => { globalThis.' + name + ' = "__failed__"; }); undefined');
+  const deadline = Date.now() + 10000;
   for (;;) {
+    if (Date.now() > deadline) throw new Error('Subject harness timed out');
     const value = box.run('typeof globalThis.' + name + ' === "string" ? globalThis.' + name + ' : null');
     if (typeof value === 'string') {
       if (value === '__failed__') throw new Error('Subject harness failed');
