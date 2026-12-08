@@ -56,6 +56,7 @@ const liveProbeSchema = {
  * @property {Record<string, any>} [schema] JSON schema of the final answer.
  * @property {string} [sessionId] Resume this native session.
  * @property {boolean} [readOnly]
+ * @property {'low' | 'medium' | 'high'} [effort] native reasoning effort; omitted keeps the client setting
  * @property {AbortSignal} [signal]
  * @property {(event: any) => void} [onEvent]
  * @property {NodeJS.ProcessEnv} [env]
@@ -320,7 +321,9 @@ export function providerSchema(schema) {
   return normalize(schema);
 }
 
-export function sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly = false }) {
+export function sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly = false, effort }) {
+  if (effort !== undefined && !['low', 'medium', 'high'].includes(effort))
+    throw new ProviderError('Некорректный уровень усилий сессии', 'invalid_output');
   if (readOnly && sessionId && client === 'codex')
     throw new ProviderError('Ревью Codex требует новую сессию с read-only sandbox', 'invalid_output');
   if (client === 'codex') {
@@ -340,6 +343,7 @@ export function sessionInvocation({ client, model, cwd, schemaPath, schema, sess
     // to read-only with that option. Disable unrelated MCP/plugins via ordinary
     // per-invocation config overrides instead; global user files stay untouched.
     if (process.platform === 'win32') args.push('-c', 'windows.sandbox="elevated"');
+    if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
     if (sessionId) args.push('exec', 'resume', sessionId, '--json');
     else
       args.push(
@@ -372,6 +376,7 @@ export function sessionInvocation({ client, model, cwd, schemaPath, schema, sess
       readOnly ? 'Read,Glob,Grep' : 'Read,Glob,Grep,Edit,Write,Bash',
     ];
     if (model) args.push('--model', model);
+    if (effort) args.push('--effort', effort);
     if (schema) args.push('--json-schema', JSON.stringify(providerSchema(schema)));
     if (sessionId) args.push('--resume', sessionId);
     else {
@@ -534,6 +539,7 @@ export async function runSession(
     schema,
     sessionId,
     readOnly = false,
+    effort,
     signal,
     onEvent,
     env,
@@ -562,7 +568,7 @@ export async function runSession(
     let invocation, result;
     for (;;) {
       // A restart is a fresh invocation: a new Claude session id, the same resumed Codex thread.
-      invocation = sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly });
+      invocation = sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly, effort });
       if (client === 'codex') invocation.args.splice(invocation.args.indexOf('exec'), 0, ...isolation);
       const current = invocation;
       try {

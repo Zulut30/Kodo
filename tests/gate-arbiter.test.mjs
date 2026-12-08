@@ -164,6 +164,13 @@ test('arbitrationAccepts binds confirm_pass to the verified head, the review rec
     mutate(copy);
     return arbitrationAccepts(copy);
   };
+  const confirmedFinding = blocking => copy => {
+    copy.review.findings = [{ ...STYLE, blocking }];
+    copy.gateArbitration.reviewHash = reviewReceiptHash(copy.review);
+    copy.gateArbitration.evidence.findings[0].confirmed = true;
+  };
+  assert.equal(changed(confirmedFinding(false)), true, 'a confirmed recommendation does not refuse the pass');
+  assert.equal(changed(confirmedFinding(true)), false, 'a confirmed blocking finding refuses the pass');
   assert.equal(
     changed(copy => (copy.gateArbitration.headSha = sha('d'))),
     false,
@@ -234,7 +241,14 @@ const envKeys = [
   'GIT_CONFIG_GLOBAL',
   'GIT_TERMINAL_PROMPT',
 ];
-const STYLE = { file: 'alpha.txt', severity: 'major', problem: 'Prefer another wording (style)', fix: 'Reword it' };
+const STYLE = {
+  file: 'alpha.txt',
+  severity: 'major',
+  blocking: true,
+  requirement: 'Task requirement',
+  problem: 'Prefer another wording (style)',
+  fix: 'Reword it',
+};
 
 function git(cwd, ...args) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
@@ -780,3 +794,29 @@ test(
     assert.equal(f.calls.arbiter.length, 2);
   },
 );
+
+test('A confirmed recommendation never refuses confirm_pass; a confirmed blocking finding still does', () => {
+  const twoFindings = arbiterContract(['task:alpha:alpha-proof', 'epic:e1:e1-proof'], 2, [1]);
+  const withRows = rows => answer({ evidence: { ...answer().evidence, findings: rows } });
+  assert.equal(
+    arbitrationOf(
+      twoFindings,
+      withRows([
+        { index: 0, confirmed: false, reason: 'False positive' },
+        { index: 1, confirmed: true, reason: 'The recommendation holds but is not required' },
+      ]),
+    ).decision,
+    'confirm_pass',
+  );
+  assert.throws(
+    () =>
+      arbitrationOf(
+        twoFindings,
+        withRows([
+          { index: 0, confirmed: true, reason: 'The violation holds' },
+          { index: 1, confirmed: false, reason: 'n/a' },
+        ]),
+      ),
+    { code: 'invalid_output' },
+  );
+});

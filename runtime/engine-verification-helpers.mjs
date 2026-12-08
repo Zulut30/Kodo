@@ -85,10 +85,36 @@ export function reviewOf(contract, output) {
     review.findings.push({
       file: '',
       severity: 'major',
+      blocking: true,
+      requirement: row.id,
       problem: `Gate criterion ${row.id} is not met: ${row.evidence}`,
       fix: `Satisfy ${row.id}: ${contract.criteria.find(item => item.id === row.id)?.text ?? ''}`.slice(0, 4000),
     });
   }
+  return review;
+}
+
+/**
+ * Whether a review finding blocks acceptance: a major or blocker finding the reviewer marked as
+ * blocking. Findings saved before the `blocking` field existed keep their old meaning (blocking).
+ * Non-blocking findings are recommendations: they are kept in the receipt but never fail a review.
+ * @param {{ severity?: string, blocking?: boolean }} finding
+ */
+export const blockingFinding = finding =>
+  finding?.blocking !== false && ['major', 'blocker'].includes(finding?.severity);
+/** A finding the reviewer explicitly marked non-blocking: reported, never repaired or arbitrated. */
+export const recommendationFinding = finding => finding?.blocking === false;
+
+/**
+ * The verdict of a review from its findings. Any blocking finding fails it. A review the model
+ * failed only with recommendations (blocking=false) passes; a failure with no findings, or with a
+ * finding the reviewer still marked blocking, stays a failure.
+ * @param {{ passed: boolean, findings: any[] }} review
+ */
+export function settleReview(review) {
+  if (review.findings.some(blockingFinding)) review.passed = false;
+  else if (!review.passed && review.findings.length && review.findings.every(recommendationFinding))
+    review.passed = true;
   return review;
 }
 

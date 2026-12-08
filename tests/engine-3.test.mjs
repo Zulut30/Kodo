@@ -335,6 +335,8 @@ test('Engine scopes review repairs to the repair starting head instead of earlie
                 {
                   file: 'src/value.mjs',
                   severity: 'major',
+                  blocking: true,
+                  requirement: 'Task requirement',
                   problem: 'reviewFix marker missing',
                   fix: 'Add the marker',
                 },

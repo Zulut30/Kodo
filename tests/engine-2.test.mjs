@@ -32,6 +32,8 @@ test('Engine five verification rounds stop with persisted controller assessment 
           findings: [
             {
               severity: 'major',
+              blocking: true,
+              requirement: 'Task requirement',
               file: 'src/value.mjs',
               problem: `remaining ${services.calls.review.length}`,
               fix: 'Implement remaining requirement',

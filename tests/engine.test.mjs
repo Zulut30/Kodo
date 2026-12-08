@@ -144,6 +144,8 @@ test('Engine detects no progress only after a resumed verification repair comple
         findings: [
           {
             severity: 'major',
+            blocking: true,
+            requirement: 'Task requirement',
             file: 'src/value.mjs',
             problem: 'Requirement still missing',
             fix: 'Implement the requirement',

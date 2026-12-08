@@ -849,7 +849,16 @@ test(
           failedReview = true;
           return {
             passed: false,
-            findings: [{ file: 'a.txt', severity: 'major', problem: 'a.txt is not final', fix: 'Fix a.txt' }],
+            findings: [
+              {
+                file: 'a.txt',
+                severity: 'major',
+                blocking: true,
+                requirement: 'Task requirement',
+                problem: 'a.txt is not final',
+                fix: 'Fix a.txt',
+              },
+            ],
             ...confirmedCriteria(request.schema),
           };
         },

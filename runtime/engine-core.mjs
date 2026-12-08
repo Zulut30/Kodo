@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { redact, workerEnvironment } from './security.mjs';
 import { normalizeConcurrency } from './config.mjs';
+import { roleEffort } from './modes.mjs';
 import { buildContextManifest } from './context-manifest.mjs';
 import { execute } from './command.mjs';
 import { git, worktreeHomeFor } from './workspace.mjs';
@@ -785,8 +786,10 @@ try {
             }));
           admit();
           started = performance.now();
+          const effort = roleEffort[run.executionMode?.selected]?.[stage];
           const result = await this.provider.runSession({
             ...nativeRequest,
+            ...(effort ? { effort } : {}),
             signal: controller.signal,
             env,
             subscriptionChecks: this.runSubscriptionChecks(run),

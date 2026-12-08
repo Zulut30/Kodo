@@ -139,6 +139,8 @@ test('diagnostic-pack preserves review fix and does not treat a single generic c
         {
           file: 'src/api.mjs',
           severity: 'major',
+          blocking: true,
+          requirement: 'Task requirement',
           problem: 'Missing null guard on payload',
           fix: 'Return 400 when payload is null',
         },
@@ -274,4 +276,26 @@ test('G8: TAP # TODO and # SKIP directives are ignored before building items and
   assert.equal(synthPack.items.length, 1);
   assert.deepEqual(synthPack.failingTests, ['real test with \\# TODO in name']);
   assert.match(synthPack.items[0].message, /real failure/);
+});
+
+test('diagnostic-pack sends only actionable review findings to a repair, never recommendations', () => {
+  const pack = buildDiagnosticPack({
+    review: {
+      passed: false,
+      findings: [
+        {
+          file: 'src/a.mjs',
+          severity: 'major',
+          blocking: true,
+          requirement: 'AC-1',
+          problem: 'VIOLATION',
+          fix: 'Fix it',
+        },
+        { file: 'src/a.mjs', severity: 'major', blocking: false, requirement: '', problem: 'HARDENING', fix: 'Maybe' },
+      ],
+    },
+  });
+  const text = formatDiagnosticPack(pack);
+  assert.match(text, /VIOLATION/);
+  assert.doesNotMatch(text, /HARDENING/);
 });

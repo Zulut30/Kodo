@@ -491,7 +491,14 @@ test('wave brief embeds mandatory API card via ContextManifest, attaches diagnos
       criteria: [{ id: 'epic:storage:ok', met: true, evidence: 'All storage tests passed' }],
       lesson: 'Keep storage helpers pure and synchronous without global mutable caches.',
       findings: [
-        { file: 'src/storage/index.mjs', severity: 'minor', problem: 'RAW_REVIEW_TEXT_DO_NOT_LEAK', fix: 'n/a' },
+        {
+          file: 'src/storage/index.mjs',
+          severity: 'minor',
+          blocking: false,
+          requirement: '',
+          problem: 'RAW_REVIEW_TEXT_DO_NOT_LEAK',
+          fix: 'n/a',
+        },
       ],
     },
   });
@@ -666,6 +673,8 @@ test('repairVerification preserves legacy 6000-char prompt outside waves and use
     {
       file: 'src/app.mjs',
       severity: 'major',
+      blocking: true,
+      requirement: 'Task requirement',
       problem: 'Missing validation guard',
       fix: 'Check input type before parsing',
     },
@@ -685,6 +694,8 @@ test('repairVerification preserves legacy 6000-char prompt outside waves and use
               {
                 file: 'src/app.mjs',
                 severity: 'major',
+                blocking: true,
+                requirement: 'Task requirement',
                 problem: 'Missing validation guard',
                 fix: 'Check input type before parsing',
               },
@@ -738,7 +749,14 @@ test('repairVerification preserves legacy 6000-char prompt outside waves and use
           review: {
             passed: false,
             findings: [
-              { file: 'src/app.mjs', severity: 'major', problem: 'Unchecked null', fix: 'Add explicit null check' },
+              {
+                file: 'src/app.mjs',
+                severity: 'major',
+                blocking: true,
+                requirement: 'Task requirement',
+                problem: 'Unchecked null',
+                fix: 'Add explicit null check',
+              },
             ],
           },
         }),

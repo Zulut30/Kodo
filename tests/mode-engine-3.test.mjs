@@ -217,6 +217,8 @@ test('Explicit model stays fixed for planner worker reviewer and retries despite
             {
               file: 'value.mjs',
               severity: 'major',
+              blocking: true,
+              requirement: 'Task requirement',
               problem: 'Confirmed missing condition',
               fix: 'Check the required condition',
             },
