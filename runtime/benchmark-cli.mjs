@@ -6,7 +6,7 @@ export function parseBenchmarkArgs(argv) {
   const [command, ...args] = argv;
   if (!['run', 'resume', 'report'].includes(command))
     throw new TypeError(
-      'Usage: kodo benchmark run --models MODEL,... [--client codex|claude-code] [--mode quick|standard|deep] [--repeats N] [--seed N] [--output ABSOLUTE_DIR] [--json]; resume|report PATH [--json]',
+      'Usage: kodo benchmark run --models MODEL,... [--client codex|claude-code] [--mode quick|standard|deep] [--repeats N] [--seed N] [--fixtures ID,...] [--output ABSOLUTE_DIR] [--json]; resume|report PATH [--json]',
     );
   const flags = new Set(),
     values = {},
@@ -23,7 +23,10 @@ export function parseBenchmarkArgs(argv) {
       values.json = true;
       continue;
     }
-    if (command !== 'run' || !['--models', '--client', '--mode', '--repeats', '--seed', '--output'].includes(arg))
+    if (
+      command !== 'run' ||
+      !['--models', '--client', '--mode', '--repeats', '--seed', '--fixtures', '--output'].includes(arg)
+    )
       throw new TypeError(`Unknown benchmark option ${arg}`);
     const value = args[++i];
     if (!value || value.startsWith('--')) throw new TypeError(`Missing value for ${arg}`);

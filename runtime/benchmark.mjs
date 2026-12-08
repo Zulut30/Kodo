@@ -14,6 +14,7 @@ import { normalizeMode } from './modes.mjs';
 import { git } from './workspace.mjs';
 import {
   defaultFixtures,
+  selectFixtures,
   fixtureHash,
   materializeFixture,
   evaluateFixture,
@@ -118,7 +119,8 @@ export function normalizeBenchmarkOptions(options = {}, { platform = process.pla
     throw new TypeError(
       'Windows benchmark requires a short execution root (at most 80 characters), such as D:/KodoBench/pilot. Deep process working directories are not supported by the Windows runtime.',
     );
-  return { client, models: [...models], mode, repeats, seed };
+  const fixtures = selectFixtures(options.fixtures).map(fixture => fixture.id);
+  return { client, models: [...models], mode, repeats, seed, fixtures };
 }
 
 async function metadata() {
@@ -127,6 +129,8 @@ async function metadata() {
     'runtime/benchmark.mjs',
     'runtime/benchmark-cli.mjs',
     'runtime/benchmark-fixtures.mjs',
+    'runtime/benchmark-fixture-data.mjs',
+    'runtime/benchmark-oracle.mjs',
     'runtime/engine.mjs',
     'runtime/engine-core.mjs',
     'runtime/engine-run-preparation.mjs',
@@ -184,7 +188,7 @@ async function identity(options, dependencies) {
     options,
     engine: await metadata(),
     clientVersion: await (dependencies.clientVersion || clientVersion)(options.client),
-    fixtures: defaultFixtures.map(fixture => ({ id: fixture.id, hash: fixtureHash(fixture) })),
+    fixtures: selectFixtures(options.fixtures).map(fixture => ({ id: fixture.id, hash: fixtureHash(fixture) })),
   };
 }
 async function atomic(file, value) {
@@ -251,7 +255,7 @@ function shuffled(values, seed) {
 function schedule(manifest) {
   const { options } = manifest.identity,
     cells = [];
-  for (const fixture of defaultFixtures)
+  for (const fixture of selectFixtures(options.fixtures))
     for (const model of options.models.filter(model => manifest.capabilities[model]?.available))
       for (let repeat = 1; repeat <= options.repeats; repeat++) {
         const pairKey = hash({ identity: manifest.identityHash, fixture: fixture.id, model, repeat });
