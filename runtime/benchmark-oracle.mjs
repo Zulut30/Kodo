@@ -18,10 +18,13 @@ const LOADER = [
   // Pure-ECMAScript stand-ins for common Node globals; no host function enters the context.
   'var queueMicrotask = fn => { Promise.resolve().then(() => fn()); };',
   'var structuredClone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));',
-  'var __timers = new Set(), __timerId = 0;',
-  // Zero-delay timers run as microtasks. Delayed timers never fire: the oracle has no clock, and
-  // firing them early would hide behavior that depends on the delay (such as a failure cached for 5 s).
-  'var setTimeout = (fn, ms, ...args) => { const id = ++__timerId; __timers.add(id); if (!(Number(ms) > 0)) Promise.resolve().then(() => { if (__timers.delete(id)) fn(...args); }); return id; };',
+  'var __timers = new Set(), __timerId = 0, __macrotasks = [];',
+  // Zero-delay timers and setImmediate are macrotasks: they run only between host polling turns,
+  // after the subject's microtasks drained, as in Node. Delayed timers never fire: the oracle has
+  // no clock, and firing them early would hide behavior that depends on the delay.
+  'var setTimeout = (fn, ms, ...args) => { const id = ++__timerId; __timers.add(id); if (!(Number(ms) > 0)) __macrotasks.push([id, fn, args]); return id; };',
+  // Host-driven macrotask turn: settle() calls it only after the subject's microtasks drained.
+  'function __runTimers() { const ready = __macrotasks.splice(0); for (const [id, fn, args] of ready) if (__timers.delete(id)) fn(...args); return ready.length; }',
   'var clearTimeout = id => { __timers.delete(id); };',
   'var setImmediate = (fn, ...args) => setTimeout(fn, 0, ...args), clearImmediate = clearTimeout;',
   'var __modules = Object.create(null), __cache = Object.create(null);',
@@ -70,6 +73,7 @@ async function settle(box, expression) {
       return JSON.parse(value);
     }
     await new Promise(resolve => setImmediate(resolve));
+    box.run('__runTimers()');
   }
 }
 // Only one read-only SELECT on the seeded tables reaches SQLite: no ATTACH, PRAGMA,

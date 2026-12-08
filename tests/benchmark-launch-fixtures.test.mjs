@@ -198,6 +198,20 @@ test('Held-out oracles reject smoke-passing launch answers that miss a requireme
         ),
       },
     ],
+    ...[
+      ['setTimeout 0', 'setTimeout(drop, 0);'],
+      ['setTimeout without a delay', 'setTimeout(drop);'],
+      ['setImmediate', 'setImmediate(drop);'],
+    ].map(([label, schedule]) => [
+      `cache keeps a failed load until ${label}`,
+      'cache-race',
+      {
+        'src/cache.cjs': cacheSolution.replace(
+          'if (loading.get(key) === load) loading.delete(key);',
+          `const drop = () => { if (loading.get(key) === load) loading.delete(key); };\n            ${schedule}`,
+        ),
+      },
+    ]),
     [
       'stale load overwrites a newer value',
       'cache-race',
