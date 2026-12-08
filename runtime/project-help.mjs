@@ -27,7 +27,7 @@ export const PROJECT_USAGE = Object.freeze([
   'kodo project report PROJECT_ID [--json]',
 ]);
 
-const HEADING = 'Команды проекта Kodo (docs/PROJECTS.md, docs/BLUEPRINT.md, docs/T3-HOST.md):';
+const HEADING = 'Команды проекта Kodo (docs/ru/PROJECTS.md, docs/ru/BLUEPRINT.md, docs/ru/T3-HOST.md):';
 const asked = argv => Array.isArray(argv) && (argv[0] === 'help' || argv.some(arg => arg === '--help' || arg === '-h'));
 
 /** The help outcome when argv asks for it, otherwise null. Exit 0; `--json` gives the report. */

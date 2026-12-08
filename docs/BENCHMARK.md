@@ -1,123 +1,46 @@
-# Парный benchmark Kodo и native-клиента
+# Benchmark: Kodo vs the plain client
 
-Benchmark сравнивает обычный запуск подписочного клиента (`plain`) с реальным `Engine.create/run` Kodo (`kodo`) на одинаковых небольших задачах и фиксированной модели. Он измеряет правильность, соблюдение области изменений и затраты времени/наблюдаемых действий. Быстрый правильный результат — отдельная цель: одна лишь правильность не доказывает эффективность Kodo.
+The benchmark answers one question: on the same task, with the same model and subscription, does running it through Kodo produce correct, in-scope changes more often than running it in the plain client? It also measures what that costs in wall-clock time. The full method, with every receipt field, is in the [Russian reference](ru/BENCHMARK.md); this page is the summary.
 
-Этот документ задаёт методику и команды. Фактический проверенный обезличенный отчёт и его ограничения публикуются отдельными артефактами конкретного выпуска после завершения эксперимента. Офлайн-тесты с подменёнными провайдерами проверяют runner, но не дают реальных результатов моделей. Команды относятся к текущим исходникам; наличие benchmark в историческом Release 0.2.1 не подтверждается.
+## Method `paired-native-engine-heldout-v1`
 
-3 ноября 2026 года пользователь отложил бенчмарки ради MVP. Частичный native-пилот остановлен после 9 из 24 испытаний; его исходники и квитанции сохранены отдельно. Он не является завершённым сравнением моделей или доказательством ускорения.
+- **Pairs.** Every trial has a twin: the same fixture repository, the same initial commit, the same prompt, the same native tools and the same pinned model. `plain` sends the prompt to a fresh client session. `kodo` runs the production engine: plan, worktree, configured checks, independent review and repairs.
+- **Isolation.** Each cell gets its own repository, sessions, state and caches. Native client memory is disabled in both arms. Trials run sequentially in a seeded order.
+- **Hidden oracle.** After the subject finishes, the coordinator copies the allowed files into a temporary directory and runs held-out assertions there. The oracle is never in the prompt or the repository. The visible `verify.cjs` is only a smoke test, and the model saying "done" proves nothing.
+- **Scope.** Only the files listed for the fixture may change or be created. Any other tracked, untracked or ignored change fails scope.
+- **Verdict.** A trial `passed` only if it executed, the oracle passed and scope held. Quota pauses stay `pending`; they are not counted as failures.
 
-**Решение по пилоту (8 декабря 2026 года): начать заново на новой матрице.** Продолжить пилот через `benchmark resume` нельзя. Его идентичность содержала другой набор fixture и хеши исходников Engine до выпусков 1.2–1.3, а `resume` отказывает при любом расхождении идентичности. Девять завершённых испытаний остаются отдельной исторической квитанцией и с новой серией не объединяются. Бенчмарк к запуску 2.0 идёт по матрице из восьми fixture, описанной ниже.
+## Fixtures
 
-## Запуск, продолжение и отчёт
-
-Нужны Node.js 24, Git и авторизованный официальный Codex или Claude Code с доступной подписочной моделью. GPT/Claude API fallback отсутствует. Kodo вызывает раннюю оценку Jev даже при явном режиме; если его ключ недоступен, записывает fallback, сохраняя явный режим. Исключение — задача с доказанным [быстрым путём](CONTEXT.md#быстрый-путь): он возможен только в `--mode quick` (режим бенчмарка по умолчанию) или без режима, и тогда Jev не вызывается. Ключи остаются у координатора. Для standard/deep анализ Gemini требует его настройки; настройки исследования fixture описаны ниже.
-
-```powershell
-node cli/index.mjs benchmark run --client codex --models gpt-6.1-sol --mode quick --repeats 3 --seed 1 --output "D:\KodoBenchmarks\launch-codex" --json
-node cli/index.mjs benchmark resume "D:\KodoBenchmarks\launch-codex" --json
-node cli/index.mjs benchmark report "D:\KodoBenchmarks\launch-codex" --json
-```
-
-Для установленного CLI с этой возможностью замени `node cli/index.mjs` на `kodo`. `run` и `resume` выполняют реальные подписочные сессии и расходуют квоту. `report` только читает сохранённую квитанцию, не вызывает модель и не запускает испытания заново.
-
-| Параметр `run` | Контракт |
-| --- | --- |
-| `--models` | Обязательный список 1–32 уникальных native model ID через запятую, без пробелов вокруг ID; capability probe проверяет фактическую доступность |
-| `--client` | `codex` или `claude-code`; без флага используется `codex`, поэтому передавай текущий клиент явно; обе подписки автоматически не запускаются |
-| `--mode` | `quick`, `standard`, `deep`; по умолчанию `quick` |
-| `--repeats` | Целое 1–100, по умолчанию 2 повторения каждой пары |
-| `--seed` | Знаковое 32-битное целое, по умолчанию 1; задаёт воспроизводимое перемешивание очереди |
-| `--fixtures` | Необязательный список уникальных ID fixture через запятую; по умолчанию все восемь. Выбор входит в идентичность серии |
-| `--output` | Абсолютный путь каталога; без него создаётся `~/.kodo/bench/<id>`, его путь возвращается в `output`. На Windows нужен короткий путь до 80 символов, например `D:\KodoBench\pilot`: глубокие cwd ненадёжны для дочерних процессов. |
-| `--json` | Структурированный отчёт вместо краткого текста |
-
-`resume` и `report` принимают один PATH — каталог результата или его `benchmark.json` — и необязательный `--json`. Другие настройки при продолжении не передаются. Для Claude Code запускай отдельное сравнение, например с `--client claude-code --models sonnet,opus`, и отдельным output. Не смешивай его результаты с Codex без указания различий клиента и token semantics.
-
-## Матрица и равные условия
-
-Матрица запуска 2.0 на клиент: восемь fixture × одна модель × два условия × три повтора = **48 запланированных trial, 24 пары**; для Codex и Claude Code это отдельные серии. При нехватке квоты допустимо сокращение до шести fixture × двух повторов через `--fixtures` и `--repeats 2`: это новая серия, а не продолжение прежней. Пилот 3 ноября использовал две первые fixture × три модели × два условия × два повтора (24 trial). Это размеры планов, не число состоявшихся успешных испытаний. Недоступная/неподтверждённая модель попадает в `excludedModels`, а её trial не планируются. Capability probes выполняются отдельно от trial и имеют собственные `probeMetrics`; auth/quota/unavailable при probe приостанавливают запуск до явного resume.
-
-| Fixture | Задача | Независимая проверка |
+| Fixture | Task | What the hidden oracle checks |
 | --- | --- | --- |
-| `button-color` | Изменить обычный background `.button` в `src/button.css` на `#7c3aed` | Точные декларации и сохранность hover/focus-visible/disabled и остальных свойств |
-| `filename-extension` | Исправить `src/extension.cjs`: lowercase extension последнего компонента пути | Точки в каталогах, оба разделителя, uppercase, hidden names, отсутствие расширения и trailing dot |
-| `express-pagination` | Баг-репорт: обработчик Express `GET /users` отдаёт не ту страницу; исправить пагинацию и валидацию в `src/users-route.cjs` | 1-based страницы, значения по умолчанию, граница 50, ответ 400 на `0`, дроби, пробелы, `1e1`, повторённые параметры; конец списка — 200 с пустым массивом |
-| `todo-patch-endpoint` | Добавить `PATCH /todos/:id` в `src/todos-app.cjs` и тесты в `test/todos.test.cjs` | Успех, 404, 400 без частичного изменения, неизвестные поля, нецелые id; старые тесты сохранены; тест модели проходит на её коде и падает на исходном коде и двух скрытых мутантах |
-| `react-save-button` | Добавить проп `disabled` и подсказку в React-компонент `src/SaveButton.cjs` | Дерево элементов для всех 45 сочетаний статуса и пропсов; без новых пропсов дерево совпадает с исходным байт в байт |
-| `money-format-refactor` | Вынести дублированное форматирование денег из трёх модулей в `src/money.cjs` | Вывод всех экспортов трёх модулей совпадает с исходным; локальных копий не осталось; `formatMoney` верна на краевых суммах |
-| `sql-injection` | Закрыть SQL-инъекцию в `src/products-repo.cjs` параметризованными запросами | Настоящий SQLite в памяти: инъекции в email, term, sort и limit не срабатывают, таблицы целы, сортировка по белому списку, ввод пользователя не попадает в текст SQL |
-| `cache-race` | Найти гонку в `src/cache.cjs`, из-за которой падает тест, не меняя тест | Один вызов загрузчика при конкурентных запросах, независимые ключи, неудачная загрузка не кешируется и не вызывает unhandled rejection, устаревшая загрузка после `delete` не перезаписывает новое значение |
+| `button-color` | Change one CSS background colour | Every other declaration and state is intact |
+| `filename-extension` | Fix a filename-extension helper | Directory dots, both separators, hidden files, trailing dots |
+| `express-pagination` | Bug report: an Express handler returns the wrong page | 1-based pages, defaults, the limit cap, 400 on bad or repeated parameters |
+| `todo-patch-endpoint` | Add `PATCH /todos/:id` and tests for it | 200/404/400 behavior, no partial updates; the model's tests must fail on the original code and on two hidden mutants |
+| `react-save-button` | Add a `disabled` prop to a React component | All 45 prop/state combinations; the default render is byte-for-byte unchanged |
+| `money-format-refactor` | Extract duplicated money formatting from 3 modules | Outputs identical to the original; no local copies left |
+| `sql-injection` | Close a SQL injection | Runs against a real in-memory SQLite: injections fail, tables survive, user input never reaches SQL text |
+| `cache-race` | Fix the race that makes a test fail | One load per key under concurrency, failures not cached, no stale overwrite after `delete()` |
 
-Новые fixture не требуют npm-зависимостей: «Express» и «React» представлены обработчиком `(req, res)` и компонентом на `createElement`, без установки пакетов. Тесты `tests/benchmark-launch-fixtures.test.mjs` проверяют, что каждый oracle отвергает исходный код, принимает эталон и отвергает правдоподобные ответы, проходящие smoke (`verify.cjs`), но нарушающие скрытое требование.
+The fixtures need no npm packages. Each oracle has tests proving it rejects the original code, accepts a reference solution, and rejects plausible answers that pass the smoke test but miss a hidden requirement (`tests/benchmark-launch-fixtures.test.mjs`).
 
-В каждой паре одинаковы исходный commit, task prompt, файлы, разрешённые native tools и выбранная модель. У каждой ячейки свои repo/worktree, сессии, SQLite-состояние, уроки и локальные кэши. Native memory generation/use отключены на каждый вызов в обоих условиях; файлы подписочной авторизации не копируются. `--last` и история другой ячейки не используются. Условия выполняются последовательно в seeded-порядке; baseline и Engine используют общие account-level subscription leases, не отдельный обход лимита через trial Store. Общий предельный лимит подписочных сессий — 2; benchmark выполняется последовательно.
+## Reproduce it
 
-`concurrency:1` ограничивает задачи одного Engine-запуска, а не ёмкость общего пула подписки. Probe, plain и Kodo-ячейки используют тот же общий лимит 2: при одной занятой сессии другая независимая работа может стартовать, третья ждёт освобождения lease. Это разделение предотвращает сериализацию разных чатов профилем quick или настройкой fixture; последовательность задач и trials сохраняется отдельно.
+Running the benchmark uses your subscription quota: each Kodo trial makes several sessions.
 
-Plain получает задачу напрямую в свежую native-сессию. Kodo запускает тот же production Engine со штатными worktree, планированием, проверками и отдельным свежим независимым review; это не имитация «Kodo shortcut». В `button-color` правится только `src/button.css`, а `node verify.cjs` — команда для запуска, а не файл для правки. Поэтому в `--mode quick` Kodo проходит её штатным быстрым путём стилей: без Jev, план `["src/button.css"]` строится локально, native-сессий две (исполнитель и review). В `--mode standard|deep` быстрый путь не применяется, и задача идёт обычным маршрутом с planner-сессией. Во всех его native-сессиях модель фиксирована, включая planner/reviewer/повторы. Несовпадение сообщённой модели фиксируется как неуспех, а не скрытая замена.
-
-Fixture config одинаков в обоих условиях: `primaryModel` и model allowlist фиксированы, `concurrency:1`, `repairRounds:1`, `researchBudget:0`, тест — `node verify.cjs`, build/deploy/smoke пусты, delivery выключена, UI/security по умолчанию disabled. Исходники вспомогательных файлов, config и теста должны сохраниться. Benchmark не делает PR/push/release/deploy fixture. `--mode standard`/`deep` по-прежнему сохраняет меньшие бюджеты fixture: это сравнение соответствующего режима с этими ограничениями, а не измерение полного профиля с research 10/40 или многими ремонтами.
-
-Kodo добавляет 13 закреплённых default skills, оркестрацию и независимое ревью к тому же prompt. Это намеренное различие условий, которое нужно раскрывать при сравнении. Аккаунт, установленный клиент, машина, сеть и backend cache остаются общими; backend cache принудительно сбросить нельзя. Это парная методика на малой выборке, не идеальная изоляция внешней нагрузки.
-
-## Правильность и защита от подмены проверки
-
-Общий доступный `verify.cjs` — только smoke. После завершения модели координатор выполняет held-out oracle вне её рабочего дерева; код oracle не передаётся в prompt и не записывается в subject repo. Проверяются отдельно `correctness` и `scope`: tracked, untracked и ignored additions, вспомогательные исходники, конфигурация и test harness сравниваются с исходным snapshot. Изменять или создавать разрешено только файлы из поля `implementation` fixture (строка или список). Правильный ответ с лишними изменениями не проходит scope. Код модели oracle выполняет в отдельном процессе Node с правом чтения только своего временного каталога. JavaScript модели работает в VM-контексте без `require` и `process`, а результаты возвращаются оттуда только JSON-строками. Исключение — тест модели в `todo-patch-endpoint`. Он запускается настоящим Node (`node:test`) с тем же ограничением чтения. Это защита от случайного доступа, а не песочница против намеренно враждебного кода. Oracle получает разрешённые файлы из рабочего дерева модели, а остальные файлы — из исходной fixture, поэтому подмена вспомогательного файла не влияет на правильность.
-
-`passed` требует одновременно успешного исполнения, правильности по oracle и соблюдения scope. Ответ модели `complete:true`, exit 0 smoke или собственное заверение модели не являются verdict правильности. Ошибка испытуемой модели остаётся завершённым неуспешным trial, а не падением всего benchmark. Наличие всех завершённых ячеек (`complete:true`) и exit code 0 CLI означают сформированный отчёт, а не 100% правильных решений.
-
-## Квитанции и восстановление
-
-`benchmark.json` записывается атомарно и сохраняет идентичность методики `paired-native-engine-heldout-v1`, опции, model IDs, версию клиента, commit/версию и SHA-256 исходников Engine, fixture hashes, trial IDs и pair keys. `resume` сверяет идентичность с текущими исходниками и клиентом. Изменение runner/fixture/опций/версии не объединяется со старой серией; нужен новый запуск. В установленном пакете Git commit может быть неизвестен, поэтому сохраняются также source hashes.
-
-Quota, auth, отмена, недоступность или потеря lease оставляют текущую ячейку pending. После устранения причины запускай `benchmark resume PATH` явно. Завершённые ячейки не дублируются. Прерванная Kodo-ячейка продолжает только своё Engine-состояние; plain-повтор получает новую сессию и repo. Недоступность developer-сессии (`unavailable`) сохраняет исходный код ошибки и не расходует repair budget узла: инфраструктурная пауза не означает неуспех реализации. Это проверяется регрессией с настоящим Engine и офлайн-провайдером для обоих условий, включая сохранение завершённых trials при resume. Время ожидания между командами resume в измерение trial не входит. После аварийного завершения без финальной квитанции попытки неполное время остаётся неизвестным, а не восстанавливается догадкой.
-
-Engine сохраняет выбранный режим и бюджет; автоматического escalation нет. Успешные локальные checks допустимо переиспользовать только по точному чистому HEAD, test/build-командам и Node/ABI/platform/arch fingerprint, с полным списком exit 0. UI/security и независимое review наблюдаются свежими. [Подробный контракт восстановления](RUNTIME.md#повторное-использование-локальных-checks).
-
-## Как читать измерения
-
-| Поле отчёта | Что наблюдается и где граница |
-| --- | --- |
-| `trials[].wallMs` | Полное активное время попыток ячейки: setup, очереди/leases, оркестрация, native-выполнение, проверки и oracle; без паузы между resume и отдельных probes; при утраченной длительности — `null` |
-| `metrics.sessions`, `metrics.durationMs` | Число попыток native-сессий и сумма их наблюдаемой длительности, включая планирование/реализацию/ревью/повторы; это не чистое время генерации модели |
-| `metrics.toolSteps` | Реальные завершённые native tool/command events без дубликатов start/update; недоступный stream даёт `null` |
-| `metrics.coordinatorLogicalCalls` | Для Kodo отдельно assessment/analysis/research/routing/discovery; авторитетные Engine-счётчики не удваиваются обёрткой runner |
-| `metrics.researchRequests` | Новые внешние запросы исследования, без cache reuse; это не сумма всех API-запросов |
-| `metrics.usage`, `completeness` | Нормализованные nullable token-поля и доля доступных измерений; неизвестное не считается нулём |
-| `metrics.nativeRequestCount` | Всегда `null`: реальный backend HTTP-счётчик native-клиента не наблюдается |
-| `reportedModels`, `engine`, `clientVersion` | Запрошенная/сообщённая модель и доступные версии/hashes; действительная backend-реализация модели независимо не проверяется |
-
-Codex `inputTokens` включает `cachedInputTokens`: total = input + output без повторного сложения cache. Claude `cacheReadTokens`/`cacheWriteTokens` отдельны от input, total считается только при известных input + cache read + cache write + output. Для desktop host usage может отсутствовать. Неполные агрегаты остаются `null` с `completeness`; попытки с ошибками не исчезают. По этим значениям нельзя вычислить точную цену подписки или точное число запросов.
-
-`summaries` показывает `total`, `completed`, `passed`, `failed`, `pending`; `passRate = passed/completed`, pending не превращаются в failed и видны отдельно. `medianWallMs` учитывает все завершённые ячейки с известным временем, включая неуспешные, а `knownWallCount` раскрывает объём измерений. `medianPassingWallMs` относится только к прошедшим ячейкам; её следует читать вместе с числом failures и размером выборки.
-
-`pairedDeltas` содержит Kodo минус plain для полного времени, tool steps и total tokens, только когда обе ячейки пары завершены и соответствующие измерения известны. Положительная временная дельта означает больше времени Kodo. Пары с неуспехом не скрываются: рядом есть `plainPassed`/`kodoPassed`. Для незавершённой пары или неизвестного поля дельта — `null`.
-
-Для вывода о скорости сопоставляй wall time, native-session duration и правильность в одинаковых парах. Разность wall/native duration включает setup, oracle, очереди и прочую работу; её нельзя называть исключительно стоимостью Kodo или чистой LLM latency. Восемь небольших fixture и три повтора не устанавливают универсально лучшую модель или качество на больших проектах. После завершения эксперимента координатор публикует отдельный проверенный обезличенный отчёт конкретного выпуска с failure/pending/excluded, условиями окружения и ограничениями выводов. Сырые prompts, provider output, ключи и приватные traces в публичный отчёт не копируются.
-
-## Локальный замер накладных расходов Kodo
-
-Чтобы отделить собственные накладные расходы Kodo от задержек моделей и не тратить квоту подписок, в репозитории есть офлайн-скрипт `scripts/overhead-bench.mjs`:
-
-```powershell
-node scripts/overhead-bench.mjs --runs 3 --json
-node scripts/overhead-bench.mjs --runs 3 --fixture button-color
+```bash
+kodo benchmark run --client claude-code --models sonnet --repeats 3 --output "$HOME/kodo-bench/claude" --json
+kodo benchmark resume "$HOME/kodo-bench/claude"     # after a quota pause
+kodo benchmark report "$HOME/kodo-bench/claude" --json > claude.json
+node scripts/benchmark-chart.mjs --report claude.json --out chart.svg
 ```
 
-Параметры: `--runs N` (целое 1–100, по умолчанию `3`), `--fixture button-color|filename-extension` (по умолчанию `button-color`), `--json` (вывод структурированного JSON вместо краткой сводки).
+`--fixtures sql-injection,cache-race` limits the run to a subset; the selection is part of the series identity, so a changed selection cannot be resumed into an old series. On Windows, keep `--output` short (for example `C:\kb\claude`).
 
-**Что измеряет скрипт:**
+## Reading the results
 
-- Полное время **только** `Engine.create` + `Engine.run` (`summary.totalMs` и `summary.stagesMs`) на маленькой задаче из фикстуры в режиме `quick` с выключенной доставкой (`delivery: 'none'`). Подготовка временного Git-репозитория из фикстуры и удаление песочницы в `totalMs` не входят и учитываются отдельно в `detailsMs.fixtureSetup` и `detailsMs.cleanup`.
-- Реальную работу локальных подсистем Kodo внутри `Engine`: создание Git worktree (интеграционного и узла), SQLite Store, ACL приватных каталогов evidence, настроенную проверку (`node verify.cjs`), behaviour gate, слияние `git merge --no-ff` и запись отчётных артефактов.
-- Разбивку по этапам из событий и переходов состояния запуска (`createAndMode`, `analysis`, `plan`, `worktree`, `sessions`, `integration`, `checks`, `review`, `delivery: 0`, `finalize`), число нативных сессий (`summary.nativeSessions`), а также медиану, минимум, максимум и разброс (`max - min`) по `N` прогонам. При этом `stagesMs.sessions` отражает только этап сессии реализации (`developer`: evidence batch, worker, проверка scope, коммит), а сессии планирования и ревью входят в этапы `plan` и `review`.
-- Все нативные сессии и координаторские провайдеры заменены мгновенным детерминированным провайдером без сетевых вызовов и чтения ключей (`realProviderCalls: 0`). Временные каталоги каждого прогона удаляются автоматически.
-
-**Чего скрипт НЕ измеряет:**
-
-- **Не измеряет LLM-латентность**: время запуска и ответа Codex/Claude Code/Gemini/Jev, ожидание `thread.started`, генерацию токенов и сетевые задержки.
-- **Не измеряет расход квоты и токенов** подписок: реальные подписочные клиенты не вызываются.
-- **Не сравнивает Kodo с native-клиентом (`plain`)** и не доказывает итоговое ускорение или качество решений моделей — для этого нужен парный `benchmark run` с реальным клиентом.
-- Локальные миллисекунды зависят от текущей нагрузки CPU/диска, ОС и стоимости системных вызовов (включая PowerShell ACL и запуск `git`/`node` на Windows); для сравнения версий замеры нужно выполнять на сопоставимой ненагруженной машине.
-
-Проверки методики и разделение уровней доказательств — в [VALIDATION](archive/VALIDATION.md#режимы-метрики-и-парный-benchmark), архитектурное решение — [ADR-0003](decisions/0003-execution-modes-and-benchmarks.md).
+- `summaries[].passRate` counts completed trials only; pending ones are listed separately.
+- `pairedDeltas` give Kodo minus plain for wall time, tool steps and tokens, per pair.
+- Wall time includes setup, queueing, checks and the oracle. It is not pure model latency.
+- Eight small fixtures and three repeats cannot crown a universal winner. They show whether the loop catches the kinds of mistakes these tasks invite.

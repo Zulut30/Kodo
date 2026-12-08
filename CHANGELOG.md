@@ -1,10 +1,19 @@
 # Журнал изменений
 
-Выпуски Kodo распространяются через [GitHub Releases](https://github.com/Zulut30/Kodo/releases) архивом `zulut30-kodo-<версия>.tgz` с `SHA256SUMS`; в npm пакет не публикуется. Подробные квитанции этапов — в [прогрессе roadmap](docs/kodo-roadmap/progress.md).
+Начиная с 2.0 выпуски Kodo публикуются в npm как `@zulut30/kodo` с provenance. В [GitHub Releases](https://github.com/Zulut30/Kodo/releases) по-прежнему лежат архив `zulut30-kodo-<версия>.tgz` и `SHA256SUMS`. Выпуски до 2.0 в npm не публиковались. Подробные квитанции этапов — в [прогрессе roadmap](docs/internal/roadmap/progress.md).
 
-## [Unreleased]
+## [2.0.0-rc.1] — 2026-12-08
 
-Подготовка к запуску 2.0, этап 1: бенчмарк на реалистичных задачах.
+Кандидат в выпуск 2.0: открытая лицензия, публикация в npm, документация на английском и бенчмарк на реалистичных задачах. Новых возможностей движка в нём нет.
+
+- **Лицензия Apache-2.0.** В корне добавлены `LICENSE`, `NOTICE` и [THIRD_PARTY.md](THIRD_PARTY.md) со списком сторонних навыков и их лицензий. Навык `differential-review` остаётся под CC-BY-SA-4.0. В `package.json` указано `"license": "Apache-2.0"`, а флаг `private` снят.
+- **Публикация в npm.** После выпуска GitHub Release workflow `release.yml` публикует в npm тот же проверенный архив с `--provenance`. Кандидаты в выпуск получают тег `next`, стабильные версии — `latest`. Теги вида `vX.Y.Z-rc.N` превращаются в GitHub prerelease. `registry.json` принимает версии `-alpha.N`, `-beta.N` и `-rc.N`.
+- **Документация на английском.** Новые [README](README.md), [Quickstart](docs/QUICKSTART.md) для bash и PowerShell и [описание бенчмарка](docs/BENCHMARK.md). Русская документация перенесена в `docs/ru/`, а прежний README стал [docs/ru/OVERVIEW.md](docs/ru/OVERVIEW.md). Roadmap и архив квитанций перенесены в `docs/internal/`.
+- **Демо-проект** [examples/kodo-demo](examples/kodo-demo/README.md) с задачами для видео.
+- **`scripts/benchmark-chart.mjs`** строит из отчёта бенчмарка SVG-график «Kodo против обычного клиента» и таблицу Markdown с числом испытаний.
+- **Оформление репозитория.** Добавлены шаблоны issues и PR, политика безопасности и закрытые сообщения об уязвимостях. Созданы метки `after-launch` и `feedback`.
+
+Бенчмарк на реалистичных задачах:
 
 - **Шесть новых fixture бенчмарка со скрытым oracle:** баг пагинации в обработчике Express (`express-pagination`), новый эндпоинт PATCH вместе с тестом (`todo-patch-endpoint`), правка React-компонента без поломки соседних состояний (`react-save-button`), рефакторинг через три файла (`money-format-refactor`), закрытие SQL-инъекции (`sql-injection`) и гонка в асинхронном кэше, из-за которой падает тест (`cache-race`). Fixture не требуют внешних зависимостей. Матрица по умолчанию теперь состоит из восьми fixture.
 - **Разрешённых файлов может быть несколько.** Поле `implementation` fixture принимает список. Scope разрешает менять и создавать только перечисленные файлы. Для эндпоинта oracle проверяет и тест модели: тест должен проходить на её коде и падать на исходном коде и на двух скрытых мутантах.
@@ -19,7 +28,7 @@
 - **Повторные диффы (`16B2`).** В `runtime/project-retry-diff.mjs` захват диффа прошлой попытки переведён на `git diff --raw --numstat -z --patch`: замена типа файла (симлинк ↔ обычный файл) больше не сдвигает секции последующих файлов, а расхождение метаданных закрыто отказом `git_diff_failed`.
 - **Диагностика слияний.** В `runtime/engine-execution.mjs` (`integrateNode` и `synchronizeBase`) при исчезновении `MERGE_HEAD` до завершения слияния и пустом `stderr` теперь возвращается явная причина вместо пустого хвоста сообщения.
 - **Ноль меток долга сложности.** Сняты все 25 оставшихся точечных меток `oxlint-disable` по `max-lines-per-function` и `complexity` в 21 модуле (`cli/` и `runtime/`) с сохранением всех публичных экспортов и контрактов `architecture.contracts.json`.
-- **Документация roadmap.** Обновлены `docs/kodo-roadmap/progress.md`, `docs/kodo-roadmap/phase-15.md` и `docs/kodo-roadmap/MAINTAINABILITY-PLAN.md` с фактическими квитанциями `1.3.0` и статусом закрытых ограничений 16B2/16D.
+- **Документация roadmap.** Обновлены `docs/internal/roadmap/progress.md`, `docs/internal/roadmap/phase-15.md` и `docs/internal/roadmap/MAINTAINABILITY-PLAN.md` с фактическими квитанциями `1.3.0` и статусом закрытых ограничений 16B2/16D.
 
 ## [1.3.0] — 2026-12-05
 
@@ -31,8 +40,8 @@
 - Для собственного кода Kodo добавлены проверяемые границы между CLI, runtime и адаптерами. Оставшиеся крупные модули разделены. Базовый список диагностик `tsc --checkJs` теперь пуст.
 - При выпуске из тега GitHub Actions один раз собирает архив и передаёт его установочным проверкам на Windows и Ubuntu. После их успеха публикуются проверенные файлы `.tgz` и `SHA256SUMS` с подтверждением происхождения сборки. Повторный запуск завершает публикацию черновика после сверки обоих вложений.
 
-- **CI: 12 параллельных ног** ([PR #33](https://github.com/Zulut30/Kodo/pull/33), `85619f5`, в `main`). По шесть отдельных jobs на Linux и Windows: `ci-l2`, `ci-heavy`, `ci-waves-director`, `ci-waves-e2e`, `ci-waves-parallel`, `ci-final`. Обязательные contexts `check (ubuntu-latest, 24)` и `check (windows-latest, 24)` проверяют каждую ногу через `verify_leg`. Три волновых тестовых файла разделены на восемь в трёх шардах (`test:waves:director`, `test:waves:e2e`, `test:waves:parallel`). Run 45857094167 — 26 мин 10 с против 141 мин в PR #32 (≈ 5,4×). [Замеры](docs/CI.md#параллельный-ci-12-ног-pr-33).
-- **Сопровождаемость.** В `main` вошёл коммит `46fffa2`. Типизирован `KodoRun` (baseline `tsc` 143 → 108), разделены Project Store, Project Director и Engine (T4c, T5, T6, T8), разбиты крупные модули этапов 15–16, включён храповик `max-lines: 900`. [PR #34](https://github.com/Zulut30/Kodo/pull/34) · [План](docs/kodo-roadmap/MAINTAINABILITY-PLAN.md).
+- **CI: 12 параллельных ног** ([PR #33](https://github.com/Zulut30/Kodo/pull/33), `85619f5`, в `main`). По шесть отдельных jobs на Linux и Windows: `ci-l2`, `ci-heavy`, `ci-waves-director`, `ci-waves-e2e`, `ci-waves-parallel`, `ci-final`. Обязательные contexts `check (ubuntu-latest, 24)` и `check (windows-latest, 24)` проверяют каждую ногу через `verify_leg`. Три волновых тестовых файла разделены на восемь в трёх шардах (`test:waves:director`, `test:waves:e2e`, `test:waves:parallel`). Run 45857094167 — 26 мин 10 с против 141 мин в PR #32 (≈ 5,4×). [Замеры](docs/ru/CI.md#параллельный-ci-12-ног-pr-33).
+- **Сопровождаемость.** В `main` вошёл коммит `46fffa2`. Типизирован `KodoRun` (baseline `tsc` 143 → 108), разделены Project Store, Project Director и Engine (T4c, T5, T6, T8), разбиты крупные модули этапов 15–16, включён храповик `max-lines: 900`. [PR #34](https://github.com/Zulut30/Kodo/pull/34) · [План](docs/internal/roadmap/MAINTAINABILITY-PLAN.md).
 
 ## [1.2.0] — 2026-11-26
 
@@ -46,7 +55,7 @@
 
 [GitHub Actions 45707798608](https://github.com/Zulut30/Kodo/actions/runs/45707798608) завершил `check (ubuntu-latest, 24)` за 17 минут и `check (windows-latest, 24)` за 141 минуту. Координатор записал [`kodo/review` со статусом `success` на `33f5b7d`](https://api.github.com/repos/Zulut30/Kodo/commits/33f5b7dd418bc48c1971fdf8151b3171a0747e0d/statuses). Скачанный архив `zulut30-kodo-1.2.0.tgz` с SHA-256 `ef476061fe3d3eac9bd7de3eaab7374046debb1544cd3c61cc083106f52faeae` сверен с `SHA256SUMS`. Проверка `node scripts/package-smoke.mjs` прошла для 34 компонентов, 13 навыков по умолчанию и 183 upstream-файлов. В глобальном CLI 1.2.0 проверены `registry stats`, `validate` и `doctor`.
 
-Известные границы: удалённые машины проверены только локальной эмуляцией (bare-репозиторий и второй клон), живой прогон SSH/T3-машины — NOT RUN; большой пилот контрольной точки 2 (50–80 задач) — NOT RUN. [Все ограничения](docs/kodo-roadmap/phase-15.md#известные-ограничения-120).
+Известные границы: удалённые машины проверены только локальной эмуляцией (bare-репозиторий и второй клон), живой прогон SSH/T3-машины — NOT RUN; большой пилот контрольной точки 2 (50–80 задач) — NOT RUN. [Все ограничения](docs/internal/roadmap/phase-15.md#известные-ограничения-120).
 
 ## [1.1.2] — 2026-11-25
 
@@ -59,7 +68,7 @@
 
 ## [1.1.0] — 2026-11-25
 
-Этап 15: движок большого проекта. [PR #28](https://github.com/Zulut30/Kodo/pull/28), [ADR-0017](docs/decisions/0017-parallel-engine.md).
+Этап 15: движок большого проекта. [PR #28](https://github.com/Zulut30/Kodo/pull/28), [ADR-0017](docs/ru/decisions/0017-parallel-engine.md).
 
 - Профиль подписок и машин, критический путь, очередь интеграции с fencing.
 - Rust и Cargo workspace: затронутые крейты в `task-fast`, слоты `CARGO_TARGET_DIR`, необязательный `sccache`.
@@ -70,14 +79,14 @@
 
 ## [1.0.1] — 2026-11-24
 
-Этап 14. [PR #26](https://github.com/Zulut30/Kodo/pull/26), [ADR-0016](docs/decisions/0016-small-tasks.md).
+Этап 14. [PR #26](https://github.com/Zulut30/Kodo/pull/26), [ADR-0016](docs/ru/decisions/0016-small-tasks.md).
 
 - Быстрый путь маленьких задач: две сессии вместо полного конвейера.
 - Хост T3 из коробки, видимые причины остановки, запас времени Windows CI.
 
 ## [1.0.0] — 2026-11-19
 
-Этап 13: сквозная приёмка. [PR #24](https://github.com/Zulut30/Kodo/pull/24), [итоговый отчёт](docs/kodo-roadmap/FINAL-REPORT.md). Выпуск включает этапы 01–13 и фабрику проектов F1–F3:
+Этап 13: сквозная приёмка. [PR #24](https://github.com/Zulut30/Kodo/pull/24), [итоговый отчёт](docs/internal/roadmap/FINAL-REPORT.md). Выпуск включает этапы 01–13 и фабрику проектов F1–F3:
 
 - профили качества для девяти языков ([#11](https://github.com/Zulut30/Kodo/pull/11)); ступени CI L0–L3, приватный кэш и до пяти задач одновременно ([#12](https://github.com/Zulut30/Kodo/pull/12)); Architecture Guardian ([#13](https://github.com/Zulut30/Kodo/pull/13)); локальные знания и история источников ([#14](https://github.com/Zulut30/Kodo/pull/14)); Project Director ([#15](https://github.com/Zulut30/Kodo/pull/15));
 - Prettier, oxlint, `tsc`-храповик и `test:fast` ([#16](https://github.com/Zulut30/Kodo/pull/16));

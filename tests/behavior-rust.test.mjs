@@ -1530,9 +1530,9 @@ test('The hash of a default verification block is unchanged; a disabled registry
 
 /** The oracle templates as the docs give them: they are kept valid by this test. */
 function documentedTemplates() {
-  const docs = readFileSync(new URL('../docs/VERIFICATION.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const docs = readFileSync(new URL('../docs/ru/VERIFICATION.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const block = [...docs.matchAll(/```json\n([\s\S]*?)\n```/g)].find(match => match[1].includes('"headless-smoke"'));
-  assert.ok(block, 'docs/VERIFICATION.md has the oracle templates');
+  assert.ok(block, 'docs/ru/VERIFICATION.md has the oracle templates');
   return JSON.parse(block[1]);
 }
 

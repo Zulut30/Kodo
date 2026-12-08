@@ -2,7 +2,7 @@ import { isPullHost } from './job-contracts.mjs';
 import { PATH_UNSAFE_MESSAGE, assertCliPrefix } from './cli-command.mjs';
 
 // `kodo project next-wave|complete-task|gates`: the pull protocol of external worker
-// chats (docs/T3-HOST.md). Strict parsing precedes credentials, state and Git.
+// chats (docs/ru/T3-HOST.md). Strict parsing precedes credentials, state and Git.
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const slug = /^[a-z][a-z0-9-]{0,47}$/;
 const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;

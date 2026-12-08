@@ -1,0 +1,55 @@
+name: Bug report
+description: Kodo failed, hung or produced a wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Kodo. Please never paste API keys, tokens or private source code.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The exact `kodo` command and the relevant part of its output (`--json` helps). `kodo status <id> --json` and `kodo audit <id>` are useful.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kodo version
+      placeholder: 2.0.0-rc.1
+    validations:
+      required: true
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      options: [Codex, Claude Code, Both]
+    validations:
+      required: true
+  - type: input
+    id: client-version
+    attributes:
+      label: Client version
+      description: Output of `codex --version` or `claude --version`.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows]
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: kodo doctor
+      description: Output of `kodo doctor --client <codex|claude-code> --json`.
+      render: json

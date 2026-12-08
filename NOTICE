@@ -1,0 +1,9 @@
+Kodo
+Copyright 2026 Zulut30 and Kodo contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product bundles third-party agent skills under their own licenses
+(MIT and CC-BY-SA-4.0). They are listed in THIRD_PARTY.md together with
+their upstream repositories, pinned revisions and license texts, which are
+kept in skills/<name>/references/upstream/LICENSE.upstream.

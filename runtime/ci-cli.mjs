@@ -310,7 +310,7 @@ function failureDiagnostic(result, secrets) {
 
 /**
  * Deadline of one CI command. The full check took 16 to 20 minutes on the hosted Windows runner and
- * was being cut off at the former 20 minute limit; see docs/decisions/0006-tiered-ci-and-parallel-capacity.md.
+ * was being cut off at the former 20 minute limit; see docs/ru/decisions/0006-tiered-ci-and-parallel-capacity.md.
  */
 const CI_COMMAND_TIMEOUT_MS = 2400000;
 

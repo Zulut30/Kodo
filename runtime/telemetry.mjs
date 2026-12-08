@@ -8,7 +8,7 @@
  * in the denominator (`known` of `total`). Prompt bytes are local UTF-8 sizes,
  * not tokens. Elapsed time includes process, tool and queue time and is not
  * pure LLM latency. Observations from different platforms are listed, never
- * ranked against each other. See docs/OBSERVABILITY.md.
+ * ranked against each other. See docs/ru/OBSERVABILITY.md.
  */
 import { aggregateMetrics } from './metrics.mjs';
 import { DELIVERY_OPERATIONS, OPERATION_EVENT } from './delivery-operations.mjs';

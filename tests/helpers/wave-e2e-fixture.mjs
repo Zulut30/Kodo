@@ -18,7 +18,7 @@ import { confirmedCriteria } from './gate-review.mjs';
 // protocol and CLI over a temporary Git repository.
 // Every case of this file has one limit, { timeout: 900000 } (stage 16E). On slow Windows CI runners
 // "drain accepts two epics…" took 497 s of the former 600 s limit (run 45605431480) and 428 s (run
-// 45652087454). See docs/CI.md.
+// 45652087454). See docs/ru/CI.md.
 export const wave = { cadence: 'wave', integration: 'branch' };
 export const proof = id => ({ id, text: 'The observable wave requirement holds.', evidenceKinds: ['acceptance'] });
 export const task = (id, overrides = {}) => ({

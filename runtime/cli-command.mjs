@@ -1,4 +1,4 @@
-// Kodo commands that briefs and `next` hints hand to another chat or shell (docs/T3-HOST.md).
+// Kodo commands that briefs and `next` hints hand to another chat or shell (docs/ru/T3-HOST.md).
 // A library caller without a CLI context keeps `kodo`; the CLI passes its own entry, so the
 // hints call the same package that issued them. A path enters such a command only as a
 // double-quoted argument that PowerShell, cmd and bash all keep literal.
