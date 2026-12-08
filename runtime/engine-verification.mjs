@@ -38,7 +38,7 @@ import {
   criteriaPrompt,
   reviewOf,
   settleReview,
-  blockingFinding,
+  recommendationFinding,
   currentBaseline,
   isWaveRun,
   recordWaveDiagnostics,
@@ -719,8 +719,8 @@ async function runIndependentReviewRound(engine, run, signal, { headSha, attempt
 
 function recordVerificationRoundFailure(engine, run, { cycle, attempt, headSha, checkError, review }) {
   // A repair round works on what blocks acceptance; recommendations stay in the review receipt.
-  const blocking = review?.findings?.filter(blockingFinding) ?? [];
-  const problem = checkError?.message || JSON.stringify(blocking.length ? blocking : review.findings);
+  const actionable = review?.findings?.filter(finding => !recommendationFinding(finding)) ?? [];
+  const problem = checkError?.message || JSON.stringify(actionable.length ? actionable : review.findings);
   engine.log(run, 'repair_required', { attempt, problem });
   const signature = contentHash({ problem, headSha });
   const repeated = cycle.lastFailure === signature;

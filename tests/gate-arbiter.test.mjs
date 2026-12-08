@@ -787,3 +787,29 @@ test(
     assert.equal(f.calls.arbiter.length, 2);
   },
 );
+
+test('A confirmed recommendation never refuses confirm_pass; a confirmed blocking finding still does', () => {
+  const twoFindings = arbiterContract(['task:alpha:alpha-proof', 'epic:e1:e1-proof'], 2, [1]);
+  const withRows = rows => answer({ evidence: { ...answer().evidence, findings: rows } });
+  assert.equal(
+    arbitrationOf(
+      twoFindings,
+      withRows([
+        { index: 0, confirmed: false, reason: 'False positive' },
+        { index: 1, confirmed: true, reason: 'The recommendation holds but is not required' },
+      ]),
+    ).decision,
+    'confirm_pass',
+  );
+  assert.throws(
+    () =>
+      arbitrationOf(
+        twoFindings,
+        withRows([
+          { index: 0, confirmed: true, reason: 'The violation holds' },
+          { index: 1, confirmed: false, reason: 'n/a' },
+        ]),
+      ),
+    { code: 'invalid_output' },
+  );
+});

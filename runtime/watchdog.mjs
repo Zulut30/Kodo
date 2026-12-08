@@ -50,7 +50,10 @@ export function observeRun(run) {
     behaviorFindings: Array.isArray(run.behavior?.findings) ? run.behavior.findings.length : null,
     gatesPassed: gates.filter(gate => gate?.passed === true).length,
     reviewPassed: run.review?.passed === true,
-    reviewFindings: Array.isArray(run.review?.findings) ? run.review.findings.length : null,
+    // Recommendations (blocking=false) never block, so their disappearance is not progress.
+    reviewFindings: Array.isArray(run.review?.findings)
+      ? run.review.findings.filter(finding => finding?.blocking !== false).length
+      : null,
   };
 }
 

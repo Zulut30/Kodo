@@ -427,8 +427,9 @@ function parseGateReceipts(gates) {
 
 function parseReviewFindings(review) {
   if (!review || typeof review !== 'object' || review.passed !== false || !Array.isArray(review.findings)) return [];
+  // Recommendations (blocking=false) are reported with the review; they are not failures to repair.
   return review.findings
-    .filter(f => f && typeof f === 'object')
+    .filter(f => f && typeof f === 'object' && f.blocking !== false)
     .map(f => ({
       file: cleanPath(f.file),
       line: safeInt(f.line),

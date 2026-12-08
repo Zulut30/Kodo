@@ -16,7 +16,6 @@ export const modeProfiles = profiles;
 export const roleEffort = Object.freeze({
   quick: Object.freeze({ plan: 'low', review: 'medium' }),
 });
-export const effortLevels = Object.freeze(['low', 'medium', 'high']);
 
 export function normalizeMode(value) {
   if (value === undefined || modeNames.includes(value)) return value;

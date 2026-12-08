@@ -1821,6 +1821,15 @@ test('Review verdicts block only on blocking major findings; legacy findings sta
   assert.equal(settleReview({ passed: false, findings: [finding('major', false)] }).passed, true);
   assert.equal(settleReview({ passed: false, findings: [] }).passed, false);
   assert.equal(settleReview({ passed: true, findings: [finding('minor', true)] }).passed, true);
+  assert.equal(
+    settleReview({ passed: false, findings: [finding('minor', true)] }).passed,
+    false,
+    'a finding still marked blocking keeps a failed review failed',
+  );
+  assert.equal(
+    settleReview({ passed: false, findings: [finding('major', false), finding('minor', true)] }).passed,
+    false,
+  );
   assert.throws(
     () =>
       validate(reviewSchema, { passed: true, findings: [{ file: 'a', severity: 'major', problem: 'p', fix: 'f' }] }),

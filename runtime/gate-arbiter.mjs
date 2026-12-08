@@ -98,12 +98,14 @@ const contracts = new Map();
  * @param {string[]} criteria ids of `run.gateCriteria`
  * @param {number} findings number of review findings
  */
-export function arbiterContract(criteria, findings) {
-  const key = JSON.stringify([criteria, findings]);
+export function arbiterContract(criteria, findings, recommendations = []) {
+  const key = JSON.stringify([criteria, findings, recommendations]);
   if (!contracts.has(key))
     contracts.set(key, {
       criteria,
       findings,
+      // Indexes of review findings marked blocking=false: a confirmed recommendation never refuses a pass.
+      recommendations,
       schema: {
         type: 'object',
         additionalProperties: false,
@@ -176,7 +178,7 @@ export function arbiterContract(criteria, findings) {
 /**
  * Validate an arbiter answer against its contract; throws `invalid_output` for anything the
  * decision cannot rest on (the caller records that as `confirm_defect`).
- * @param {{ schema: any, criteria: string[], findings: number }} contract
+ * @param {{ schema: any, criteria: string[], findings: number, recommendations?: number[] }} contract
  * @param {any} output
  */
 export function arbitrationOf(contract, output) {
@@ -190,7 +192,8 @@ export function arbitrationOf(contract, output) {
   if (value.decision === 'confirm_pass') {
     if (!criteria.every(row => row.met === true && nonEmpty(row.evidence)))
       throw invalidOutput('confirm_pass needs every gate criterion met');
-    if (findings.some(row => row.confirmed)) throw invalidOutput('confirm_pass with a confirmed finding');
+    if (findings.some(row => row.confirmed && !contract.recommendations?.includes(row.index)))
+      throw invalidOutput('confirm_pass with a confirmed finding');
     if (value.splitWork?.length) throw invalidOutput('splitWork belongs to split_needed');
   }
   if (value.decision === 'split_needed' && !value.splitWork?.length)
@@ -232,7 +235,7 @@ export function arbitrationAccepts(run) {
     rows.length === ids.length &&
     ids.every(id => rows.filter(row => row?.id === id && row.met === true && nonEmpty(row.evidence)).length === 1) &&
     Array.isArray(record.evidence?.findings) &&
-    !record.evidence.findings.some(row => row?.confirmed !== false)
+    !record.evidence.findings.some(row => row?.confirmed !== false && review.findings?.[row?.index]?.blocking !== false)
   );
 }
 
@@ -455,7 +458,11 @@ export async function arbitrateGate({ engine, run, refusal, signal }) {
   const saved = run.gateArbitration;
   const attempts = saved?.status === 'started' ? saved.attempts + 1 : 1;
   const ids = (run.gateCriteria ?? []).map(row => row.id);
-  const contract = arbiterContract(ids, run.review.findings.length);
+  const contract = arbiterContract(
+    ids,
+    run.review.findings.length,
+    run.review.findings.flatMap((finding, index) => (finding?.blocking === false ? [index] : [])),
+  );
   const input = await arbiterInput(engine, run, headSha);
   const reference = await engine.persistEvidence(run, 'gate-arbitration-input', input, { headSha });
   // The arbiter model joins this Run's allowed pool (engine.session admits only that pool).

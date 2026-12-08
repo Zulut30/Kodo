@@ -102,16 +102,19 @@ export function reviewOf(contract, output) {
  */
 export const blockingFinding = finding =>
   finding?.blocking !== false && ['major', 'blocker'].includes(finding?.severity);
+/** A finding the reviewer explicitly marked non-blocking: reported, never repaired or arbitrated. */
+export const recommendationFinding = finding => finding?.blocking === false;
 
 /**
  * The verdict of a review from its findings. Any blocking finding fails it. A review the model
- * failed only with recommendations passes; a failure with no findings at all stays a failure,
- * because there is nothing to repair or report.
+ * failed only with recommendations (blocking=false) passes; a failure with no findings, or with a
+ * finding the reviewer still marked blocking, stays a failure.
  * @param {{ passed: boolean, findings: any[] }} review
  */
 export function settleReview(review) {
   if (review.findings.some(blockingFinding)) review.passed = false;
-  else if (!review.passed && review.findings.length) review.passed = true;
+  else if (!review.passed && review.findings.length && review.findings.every(recommendationFinding))
+    review.passed = true;
   return review;
 }
 
