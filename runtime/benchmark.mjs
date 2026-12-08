@@ -56,6 +56,7 @@ const nativeSession = (provider, request) =>
     processImpl: invocation => runProcess(isolatedBenchmarkInvocation(request.client, invocation)),
   });
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const benchmarkHash = value => hash(value);
 const hash = value =>
   createHash('sha256')
     .update(typeof value === 'string' ? value : stable(value))

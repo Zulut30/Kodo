@@ -11,6 +11,7 @@ import {
   isolatedBenchmarkInvocation,
   buildBenchmarkReport,
   normalizeBenchmarkOptions,
+  benchmarkHash,
 } from '../runtime/benchmark.mjs';
 import {
   defaultFixtures,
@@ -427,6 +428,35 @@ test('Model success claims do not determine correctness and failures stay in sum
       item => item.total === 2 && item.failed === 2 && item.passRate === 0 && item.medianPassingWallMs === null,
     ),
   );
+});
+
+test('A receipt written before fixture selection still reports its two pilot fixtures', async t => {
+  const root = await temp(t),
+    deps = services(root);
+  const output = path.join(root, 'legacy');
+  await runBenchmark(options(output), deps);
+  const file = path.join(output, 'benchmark.json'),
+    saved = JSON.parse(await readFile(file, 'utf8'));
+  // Rebuild the receipt as the pre-selection runner wrote it: no `fixtures` option, and
+  // pair keys and trial IDs derived from that identity.
+  delete saved.identity.options.fixtures;
+  saved.identityHash = benchmarkHash(saved.identity);
+  for (const cell of saved.trials) {
+    const pairKey = benchmarkHash({
+      identity: saved.identityHash,
+      fixture: cell.fixture,
+      model: cell.model,
+      repeat: cell.repeat,
+    });
+    const trialId = benchmarkHash({ benchmark: saved.id, pairKey, condition: cell.condition }).slice(0, 32);
+    if (cell.workspace) cell.workspace = cell.workspace.replace(cell.trialId, trialId);
+    Object.assign(cell, { pairKey, trialId });
+  }
+  await writeFile(file, JSON.stringify(saved));
+  const report = await reportBenchmark(output);
+  assert.deepEqual(report.options.fixtures, ['button-color', 'filename-extension']);
+  assert.equal(report.trials.length, 4);
+  await assert.rejects(resumeBenchmark(output, deps), /identity/i);
 });
 
 test('Resume rejects changed methodology identity and seeded order is reproducible', async t => {

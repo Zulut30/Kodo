@@ -189,6 +189,16 @@ test('Held-out oracles reject smoke-passing launch answers that miss a requireme
       { 'src/cache.cjs': cacheSolution.replace('if (loading.get(key) === load) loading.delete(key);', '') },
     ],
     [
+      'cache keeps a failed load for five seconds',
+      'cache-race',
+      {
+        'src/cache.cjs': cacheSolution.replace(
+          'if (loading.get(key) === load) loading.delete(key);',
+          'setTimeout(() => { if (loading.get(key) === load) loading.delete(key); }, 5000);',
+        ),
+      },
+    ],
+    [
       'stale load overwrites a newer value',
       'cache-race',
       {

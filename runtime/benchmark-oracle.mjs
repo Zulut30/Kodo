@@ -19,7 +19,9 @@ const LOADER = [
   'var queueMicrotask = fn => { Promise.resolve().then(() => fn()); };',
   'var structuredClone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));',
   'var __timers = new Set(), __timerId = 0;',
-  'var setTimeout = (fn, ms, ...args) => { const id = ++__timerId; __timers.add(id); Promise.resolve().then(() => { if (__timers.delete(id)) fn(...args); }); return id; };',
+  // Zero-delay timers run as microtasks. Delayed timers never fire: the oracle has no clock, and
+  // firing them early would hide behavior that depends on the delay (such as a failure cached for 5 s).
+  'var setTimeout = (fn, ms, ...args) => { const id = ++__timerId; __timers.add(id); if (!(Number(ms) > 0)) Promise.resolve().then(() => { if (__timers.delete(id)) fn(...args); }); return id; };',
   'var clearTimeout = id => { __timers.delete(id); };',
   'var setImmediate = (fn, ...args) => setTimeout(fn, 0, ...args), clearImmediate = clearTimeout;',
   'var __modules = Object.create(null), __cache = Object.create(null);',

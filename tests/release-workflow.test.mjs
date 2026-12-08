@@ -135,6 +135,8 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
       *) return 1 ;;
     esac
   }`;
+  // The mock returns the state directly, so pin the jq order that classifies a draft prerelease as a draft.
+  assert.match(publish, /if \.isDraft then "draft" elif \.isPrerelease then "prerelease"/);
   // A release candidate is a prerelease: a draft is completed, an existing prerelease is kept,
   // and a stable tag never accepts a prerelease.
   for (const [tag, initial, remoteBytes, assetCount, expected, ok] of [
