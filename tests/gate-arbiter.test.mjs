@@ -164,6 +164,13 @@ test('arbitrationAccepts binds confirm_pass to the verified head, the review rec
     mutate(copy);
     return arbitrationAccepts(copy);
   };
+  const confirmedFinding = blocking => copy => {
+    copy.review.findings = [{ ...STYLE, blocking }];
+    copy.gateArbitration.reviewHash = reviewReceiptHash(copy.review);
+    copy.gateArbitration.evidence.findings[0].confirmed = true;
+  };
+  assert.equal(changed(confirmedFinding(false)), true, 'a confirmed recommendation does not refuse the pass');
+  assert.equal(changed(confirmedFinding(true)), false, 'a confirmed blocking finding refuses the pass');
   assert.equal(
     changed(copy => (copy.gateArbitration.headSha = sha('d'))),
     false,
