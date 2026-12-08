@@ -14,6 +14,7 @@ import { normalizeMode } from './modes.mjs';
 import { git } from './workspace.mjs';
 import {
   defaultFixtures,
+  selectFixtures,
   fixtureHash,
   materializeFixture,
   evaluateFixture,
@@ -21,6 +22,10 @@ import {
 } from './benchmark-fixtures.mjs';
 
 export const benchmarkMethodology = 'paired-native-engine-heldout-v1';
+// Receipts written before fixture selection existed (such as the 9/24 pilot) have no
+// `fixtures` option; they always ran the two original fixtures.
+const legacyFixtures = Object.freeze(['button-color', 'filename-extension']);
+export const receiptFixtures = options => options.fixtures ?? [...legacyFixtures];
 // Native memory is separate from Engine lessons/cache. Keep the signed-in
 // credential home in place and disable memory PER INVOCATION for both arms.
 // Sources: https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json
@@ -51,6 +56,7 @@ const nativeSession = (provider, request) =>
     processImpl: invocation => runProcess(isolatedBenchmarkInvocation(request.client, invocation)),
   });
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const benchmarkHash = value => hash(value);
 const hash = value =>
   createHash('sha256')
     .update(typeof value === 'string' ? value : stable(value))
@@ -118,7 +124,8 @@ export function normalizeBenchmarkOptions(options = {}, { platform = process.pla
     throw new TypeError(
       'Windows benchmark requires a short execution root (at most 80 characters), such as D:/KodoBench/pilot. Deep process working directories are not supported by the Windows runtime.',
     );
-  return { client, models: [...models], mode, repeats, seed };
+  const fixtures = selectFixtures(options.fixtures).map(fixture => fixture.id);
+  return { client, models: [...models], mode, repeats, seed, fixtures };
 }
 
 async function metadata() {
@@ -127,6 +134,8 @@ async function metadata() {
     'runtime/benchmark.mjs',
     'runtime/benchmark-cli.mjs',
     'runtime/benchmark-fixtures.mjs',
+    'runtime/benchmark-fixture-data.mjs',
+    'runtime/benchmark-oracle.mjs',
     'runtime/engine.mjs',
     'runtime/engine-core.mjs',
     'runtime/engine-run-preparation.mjs',
@@ -184,7 +193,7 @@ async function identity(options, dependencies) {
     options,
     engine: await metadata(),
     clientVersion: await (dependencies.clientVersion || clientVersion)(options.client),
-    fixtures: defaultFixtures.map(fixture => ({ id: fixture.id, hash: fixtureHash(fixture) })),
+    fixtures: selectFixtures(options.fixtures).map(fixture => ({ id: fixture.id, hash: fixtureHash(fixture) })),
   };
 }
 async function atomic(file, value) {
@@ -251,7 +260,7 @@ function shuffled(values, seed) {
 function schedule(manifest) {
   const { options } = manifest.identity,
     cells = [];
-  for (const fixture of defaultFixtures)
+  for (const fixture of selectFixtures(receiptFixtures(options)))
     for (const model of options.models.filter(model => manifest.capabilities[model]?.available))
       for (let repeat = 1; repeat <= options.repeats; repeat++) {
         const pairKey = hash({ identity: manifest.identityHash, fixture: fixture.id, model, repeat });
@@ -753,7 +762,10 @@ const median = values => {
   return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
 };
 export function buildBenchmarkReport(manifest) {
-  const options = normalizeBenchmarkOptions(manifest.identity.options);
+  const options = normalizeBenchmarkOptions({
+    ...manifest.identity.options,
+    fixtures: receiptFixtures(manifest.identity.options),
+  });
   const trials = manifest.trials.map(cell => ({
     trialId: cell.trialId,
     pairKey: cell.pairKey,

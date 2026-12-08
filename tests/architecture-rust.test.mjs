@@ -1495,11 +1495,11 @@ test('E7: SKILL.md and BLUEPRINT.md document Wave 0 architecture.policy.json wri
     path.join(import.meta.dirname, '..', 'skills', 'kodo-project-director', 'SKILL.md'),
     'utf8',
   );
-  const blueprintDoc = await readFile(path.join(import.meta.dirname, '..', 'docs', 'BLUEPRINT.md'), 'utf8');
+  const blueprintDoc = await readFile(path.join(import.meta.dirname, '..', 'docs', 'ru', 'BLUEPRINT.md'), 'utf8');
   const bootstrapSrc = await readFile(path.join(import.meta.dirname, '..', 'runtime', 'project-bootstrap.mjs'), 'utf8');
   for (const [label, text] of [
     ['SKILL.md', skill],
-    ['docs/BLUEPRINT.md', blueprintDoc],
+    ['docs/ru/BLUEPRINT.md', blueprintDoc],
     ['runtime/project-bootstrap.mjs', bootstrapSrc],
   ]) {
     assert.match(
@@ -3165,11 +3165,11 @@ test('X6: Wave 0 Rust docs/skill/bootstrap cover crate stubs, Cargo.lock, .gitig
     path.join(import.meta.dirname, '..', 'skills', 'kodo-project-director', 'SKILL.md'),
     'utf8',
   );
-  const blueprintDoc = await readFile(path.join(import.meta.dirname, '..', 'docs', 'BLUEPRINT.md'), 'utf8');
+  const blueprintDoc = await readFile(path.join(import.meta.dirname, '..', 'docs', 'ru', 'BLUEPRINT.md'), 'utf8');
   const bootstrapSrc = await readFile(path.join(import.meta.dirname, '..', 'runtime', 'project-bootstrap.mjs'), 'utf8');
   for (const [label, text] of [
     ['SKILL.md', skill],
-    ['docs/BLUEPRINT.md', blueprintDoc],
+    ['docs/ru/BLUEPRINT.md', blueprintDoc],
     ['runtime/project-bootstrap.mjs', bootstrapSrc],
   ]) {
     assert.match(text, /заготовк/i, `${label}: must instruct Wave 0 to create stubs for all module crates`);

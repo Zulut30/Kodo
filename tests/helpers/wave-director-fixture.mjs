@@ -17,7 +17,7 @@ import { confirmedCriteria } from './gate-review.mjs';
 // 278 s on passing runs ("Tasks with overlapping write paths never share a wave", run 45645526524), and the
 // former 300 s limit stopped "Three disjoint tasks run in parallel…" (runs 45605431480, 45652087454), "Tasks
 // with overlapping write paths…" (45630500497, 45652087454), "appendMilestone reopens…" (45605431480,
-// 45630500497) and "drain replaces a gate reservation…" (45652087454) on slow runners. See docs/CI.md.
+// 45630500497) and "drain replaces a gate reservation…" (45652087454) on slow runners. See docs/ru/CI.md.
 export const wave = { cadence: 'wave', integration: 'branch' };
 export const proof = id => ({ id, text: 'The observable wave requirement holds.', evidenceKinds: ['acceptance'] });
 export const task = (id, overrides = {}) => ({

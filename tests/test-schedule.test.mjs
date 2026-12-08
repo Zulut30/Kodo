@@ -220,7 +220,7 @@ test('The wave factory suites run in their own command and parallel CI shards, o
 test('The heavy integration suites run in their own command and parallel CI jobs, outside default discovery', async () => {
   const { discoverTests, heavySuites } = await import(scheduleUrl);
   // Stage 16E: with them, one Windows L2 command took 2032658-2325940 ms and timed out on a slow runner.
-  // The per-file measurements behind this list are in docs/CI.md.
+  // The per-file measurements behind this list are in docs/ru/CI.md.
   assert.deepEqual(heavySuites, [
     'tests/delivery.test.mjs',
     'tests/architecture-rust.test.mjs',

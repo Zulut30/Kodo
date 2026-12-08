@@ -493,7 +493,7 @@ test('complete-task rejects a commit outside its write paths, a foreign branch, 
     assert.equal(result.status, 'checks_failed', JSON.stringify(result));
     if (code instanceof RegExp) assert.match(result.code, code);
     else assert.equal(result.code, code);
-    // Every refusal tells the worker chat what to fix (docs/T3-HOST.md: checks_failed has `message`).
+    // Every refusal tells the worker chat what to fix (docs/ru/T3-HOST.md: checks_failed has `message`).
     if (result.code.startsWith('external_'))
       assert.ok(typeof result.message === 'string' && result.message.trim(), JSON.stringify(result));
     const snapshot = await f.snapshot();

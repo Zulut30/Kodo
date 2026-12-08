@@ -5,7 +5,7 @@
  * through one immutable snapshot (`report-state.mjs`: no Store, no migration,
  * no lease, no sidecar and no file created or changed), no model or provider
  * is started, and only redacted, fixed-vocabulary data is printed. Diagnostics
- * are constant codes that never echo arguments or paths. See docs/OBSERVABILITY.md.
+ * are constant codes that never echo arguments or paths. See docs/ru/OBSERVABILITY.md.
  */
 import { buildRunReport, buildProjectReport } from './telemetry.mjs';
 import { readRedactionSecrets, readReportState } from './report-state.mjs';

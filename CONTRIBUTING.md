@@ -1,6 +1,10 @@
 # Как вносить изменения в Kodo
 
-Сначала прочитай [AGENTS.md](AGENTS.md): там правила подписок, доставки и рабочих чатов. Архитектура и решения — в [оглавлении документации](docs/README.md) и [ADR](docs/decisions/).
+Сначала прочитай [AGENTS.md](AGENTS.md): там правила подписок, доставки и рабочих чатов. Архитектура и решения — в [оглавлении документации](docs/ru/README.md) и [ADR](docs/ru/decisions/).
+
+## Заморозка до запуска 2.0
+
+С 9 декабря 2026 года до публичного запуска Kodo 2.0 (19 января 2027 года) в `main` попадают только исправления, тесты, документация и упаковка. Новые возможности не принимаются: заведи issue с меткой `after-launch` и опиши в нём задачу. Исправление бага сопровождается регрессионным тестом. Если PR одновременно чинит и добавляет поведение, раздели его.
 
 ## Настройка
 
@@ -33,7 +37,7 @@ node cli/index.mjs validate
 
 В Kodo включён Architecture Guardian. После коммита запусти в чистой рабочей копии `kodo architecture check --base <SHA-базы> --json`. В CI эту команду выполняет обязательное задание `ci-l2-ubuntu`, сравнивая проверяемую версию с базой PR. Границы между CLI, runtime и адаптерами заданы в `architecture.policy.json`, публичные точки входа перечислены в `architecture.contracts.json`.
 
-- **`lint` (oxlint 1.91.0)** — предупреждения запрещены. Вне `tests/` функция не длиннее 150 строк и не сложнее 40, файл — не длиннее 900 строк кода (`max-lines-per-function`, `complexity`, `max-lines`). Существующий долг помечен `-- debt: docs/kodo-roadmap/MAINTAINABILITY-PLAN.md`. Новых меток не добавляй. Метку, ставшую лишней после рефакторинга, lint требует удалить (`--report-unused-disable-directives`).
+- **`lint` (oxlint 1.91.0)** — предупреждения запрещены. Вне `tests/` функция не длиннее 150 строк и не сложнее 40, файл — не длиннее 900 строк кода (`max-lines-per-function`, `complexity`, `max-lines`). Существующий долг помечен `-- debt: docs/internal/roadmap/MAINTAINABILITY-PLAN.md`. Новых меток не добавляй. Метку, ставшую лишней после рефакторинга, lint требует удалить (`--report-unused-disable-directives`).
 - **`typecheck`** сравнивает число диагностик `tsc --checkJs` по каждой паре «файл + код ошибки» с `scripts/typecheck-baseline.json`. Рост или снижение счётчика завершает проверку с ошибкой. Замена одной диагностики другой с тем же кодом в том же файле может пройти. При снижении счётчиков проверь исправления и выполни `npm run typecheck -- --update`. Эта команда записывает текущие значения, включая выросшие. Перед коммитом сверь diff baseline и убедись, что число ошибок по каждой паре сохранилось или уменьшилось.
 - **`format:check`** — Prettier. Перед коммитом выполни `npm run format`.
 
@@ -57,7 +61,7 @@ node cli/index.mjs validate
 
 Для слияния в `main` защита ветки требует:
 
-- `check (ubuntu-latest, 24)` и `check (windows-latest, 24)`: каждый проверяет шесть ног своей ОС — `ci-l2`, `ci-heavy`, `ci-waves-director`, `ci-waves-e2e`, `ci-waves-parallel`, `ci-final` ([CI](docs/CI.md#параллельный-ci-12-ног-pr-33));
+- `check (ubuntu-latest, 24)` и `check (windows-latest, 24)`: каждый проверяет шесть ног своей ОС — `ci-l2`, `ci-heavy`, `ci-waves-director`, `ci-waves-e2e`, `ci-waves-parallel`, `ci-final` ([CI](docs/ru/CI.md#параллельный-ci-12-ног-pr-33));
 - `kodo/review` — независимое ревью.
 
-Обход защиты ветки (`--admin`) не используется. Доставку, теги и выпуски выполняет координатор по [docs/DELIVERY-RECOVERY.md](docs/DELIVERY-RECOVERY.md).
+Обход защиты ветки (`--admin`) не используется. Доставку, теги и выпуски выполняет координатор по [docs/ru/DELIVERY-RECOVERY.md](docs/ru/DELIVERY-RECOVERY.md).

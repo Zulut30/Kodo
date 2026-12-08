@@ -292,10 +292,10 @@ export function normalizeFactory(spec, { contracts, knownValues }) {
       (['project_unsafe', 'project_limit'].includes(code)
         ? null
         : (locateSpecError(spec, execution, accepts) ?? (code === 'project_dag' ? cycle : null)));
-    const bare = `ProjectSpec отклонён строгой проверкой (${code}); см. docs/PROJECTS.md`;
+    const bare = `ProjectSpec отклонён строгой проверкой (${code}); см. docs/ru/PROJECTS.md`;
     const located =
       place &&
-      `ProjectSpec отклонён строгой проверкой (${code}): ${place.where}${place.detail ? `, ${place.detail}` : ''}; путь ${place.path}; см. docs/PROJECTS.md`;
+      `ProjectSpec отклонён строгой проверкой (${code}): ${place.where}${place.detail ? `, ${place.detail}` : ''}; путь ${place.path}; см. docs/ru/PROJECTS.md`;
     const taskIds = place?.taskId ? [place.taskId] : undefined;
     // A located message that would name a known value falls back to the bare code.
     let safe = Boolean(located);

@@ -11,8 +11,15 @@ import {
   isolatedBenchmarkInvocation,
   buildBenchmarkReport,
   normalizeBenchmarkOptions,
+  benchmarkHash,
 } from '../runtime/benchmark.mjs';
-import { defaultFixtures, materializeFixture, evaluateFixture } from '../runtime/benchmark-fixtures.mjs';
+import {
+  defaultFixtures,
+  materializeFixture,
+  evaluateFixture,
+  selectFixtures,
+} from '../runtime/benchmark-fixtures.mjs';
+import { launchSolutions } from './helpers/benchmark-solutions.mjs';
 import { Store } from '../runtime/store.mjs';
 
 const solution =
@@ -111,7 +118,16 @@ function services(root, overrides = {}) {
     secrets: {},
   };
 }
-const options = output => ({ output, client: 'codex', models: ['test-model'], repeats: 1, seed: 17 });
+// Runner tests exercise the pilot pair; launch fixtures are covered by held-out oracle tests.
+const pilotFixtures = ['button-color', 'filename-extension'];
+const options = output => ({
+  output,
+  client: 'codex',
+  models: ['test-model'],
+  repeats: 1,
+  seed: 17,
+  fixtures: pilotFixtures,
+});
 
 test('Windows benchmark rejects oversized execution roots before any native subscription probe', () => {
   const long = path.join(os.tmpdir(), 'x'.repeat(90));
@@ -199,7 +215,10 @@ test('Fixtures use identical initial commits and hidden oracle rejects wrong cod
       (await evaluateFixture({ fixture, cwd: a.directory, baseline: a.baseline })).correctness.passed,
       false,
     );
-    await fix(a.directory);
+    const solution = launchSolutions(fixture);
+    if (solution)
+      for (const [name, text] of Object.entries(solution)) await writeFile(path.join(a.directory, name), text);
+    else await fix(a.directory);
     let result = await evaluateFixture({ fixture, cwd: a.directory, baseline: a.baseline });
     assert.equal(result.correctness.passed, true);
     assert.equal(result.scope.passed, true);
@@ -409,6 +428,35 @@ test('Model success claims do not determine correctness and failures stay in sum
       item => item.total === 2 && item.failed === 2 && item.passRate === 0 && item.medianPassingWallMs === null,
     ),
   );
+});
+
+test('A receipt written before fixture selection still reports its two pilot fixtures', async t => {
+  const root = await temp(t),
+    deps = services(root);
+  const output = path.join(root, 'legacy');
+  await runBenchmark(options(output), deps);
+  const file = path.join(output, 'benchmark.json'),
+    saved = JSON.parse(await readFile(file, 'utf8'));
+  // Rebuild the receipt as the pre-selection runner wrote it: no `fixtures` option, and
+  // pair keys and trial IDs derived from that identity.
+  delete saved.identity.options.fixtures;
+  saved.identityHash = benchmarkHash(saved.identity);
+  for (const cell of saved.trials) {
+    const pairKey = benchmarkHash({
+      identity: saved.identityHash,
+      fixture: cell.fixture,
+      model: cell.model,
+      repeat: cell.repeat,
+    });
+    const trialId = benchmarkHash({ benchmark: saved.id, pairKey, condition: cell.condition }).slice(0, 32);
+    if (cell.workspace) cell.workspace = cell.workspace.replace(cell.trialId, trialId);
+    Object.assign(cell, { pairKey, trialId });
+  }
+  await writeFile(file, JSON.stringify(saved));
+  const report = await reportBenchmark(output);
+  assert.deepEqual(report.options.fixtures, ['button-color', 'filename-extension']);
+  assert.equal(report.trials.length, 4);
+  await assert.rejects(resumeBenchmark(output, deps), /identity/i);
 });
 
 test('Resume rejects changed methodology identity and seeded order is reproducible', async t => {
@@ -850,7 +898,7 @@ test('Missing native usage and tools remain unknown and capability probe overhea
 
 test('Held-out oracle rejects smoke-passing filename and CSS regressions within the allowed write scope', async t => {
   const root = await temp(t);
-  const [css, js] = defaultFixtures;
+  const [css, js] = selectFixtures(pilotFixtures);
   const cssSource = css.files[css.implementation].replace('#2563eb', '#7c3aed');
   const filename =
     "const name = filename.replaceAll('\\\\', '/').split('/').at(-1); const dot = name.lastIndexOf('.'); ";
@@ -1110,7 +1158,7 @@ test('Kodo trial closes its opened Store even if the Engine constructor throws',
   }
   const deps = { ...services(root, { Engine: ThrowingEngine }), Store: TrackedStore };
   const output = path.join(root, 'out');
-  const report = await runBenchmark({ ...options(output), fixtures: ['extension'] }, deps);
+  const report = await runBenchmark({ ...options(output), fixtures: ['filename-extension'] }, deps);
   assert.equal(report.complete, true);
   assert.ok(opened > 0);
   assert.equal(closed, opened);
@@ -1136,7 +1184,7 @@ test('Kodo trial preserves frozen quota errors as pending without losing error.c
   }
   const deps = services(root, { Engine: FrozenQuotaEngine });
   const output = path.join(root, 'out');
-  const report = await runBenchmark({ ...options(output), fixtures: ['extension'] }, deps);
+  const report = await runBenchmark({ ...options(output), fixtures: ['filename-extension'] }, deps);
   assert.equal(report.complete, false);
   const manifest = JSON.parse(await readFile(path.join(output, 'benchmark.json'), 'utf8'));
   const kodoCell = manifest.trials.find(cell => cell.condition === 'kodo');

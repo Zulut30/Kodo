@@ -32,7 +32,7 @@ export const separateSuites = [...waveShards.director, ...waveShards.e2e, ...wav
 // Stage 16E. After stage 15 one Windows L2 command took 2032658, 2325940 and 2230687 ms and reached its
 // fixed 2400000 ms deadline on a slow runner. These suites (real Git, Cargo and Engine work) run in
 // their own step, `npm run test:heavy`, like the wave suites; default discovery skips them. Sequential
-// per-file measurements on one local Windows PC (observations, not receipts) are in docs/CI.md.
+// per-file measurements on one local Windows PC (observations, not receipts) are in docs/ru/CI.md.
 export const heavySuites = [
   'tests/delivery.test.mjs', // 445075 ms
   'tests/architecture-rust.test.mjs', // 319540 ms
@@ -60,7 +60,7 @@ const priority = [
   // in descending durationMs, not reporter delivery order. Static observations,
   // not runtime weights; environment/overlap differ and no speedup is implied.
   // Scheduling has only a case-work lower bound; retain lighter prior entries.
-  // See docs/archive/WINDOWS-TEST-SPEED.md for provenance and the incomplete full check.
+  // See docs/internal/archive/WINDOWS-TEST-SPEED.md for provenance and the incomplete full check.
   'tests/delivery.test.mjs', // 434779.5897 ms
   'tests/project-director.test.mjs', // 375928.3714 ms
   'tests/architecture-gate-integration.test.mjs', // 314342.0235 ms

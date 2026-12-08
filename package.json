@@ -1,8 +1,27 @@
 {
   "name": "@zulut30/kodo",
-  "version": "1.3.1",
-  "private": true,
-  "description": "Project-scoped skills, workflows and roles for Codex, Claude Code and OpenCode",
+  "version": "2.0.0-rc.1",
+  "description": "Plan, test and independently review every change made by Claude Code or Codex, on your existing subscription",
+  "license": "Apache-2.0",
+  "author": "Zulut30",
+  "homepage": "https://github.com/Zulut30/Kodo#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zulut30/Kodo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Zulut30/Kodo/issues"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "ai-agents",
+    "code-review",
+    "coding-agent",
+    "orchestrator",
+    "git-worktree",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "kodo": "cli/index.mjs"
@@ -40,13 +59,17 @@
     "pipelines",
     "mcp",
     "presets",
-    "docs",
+    "docs/*.md",
+    "docs/ru",
     "registry.json",
     "README.md",
     "AGENTS.md",
     "CHANGELOG.md",
     "CONTRIBUTING.md",
-    "third-party-skills.lock.json"
+    "third-party-skills.lock.json",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY.md"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -59,5 +82,9 @@
     "oxlint": "1.91.0",
     "prettier": "3.9.10",
     "typescript": "7.0.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

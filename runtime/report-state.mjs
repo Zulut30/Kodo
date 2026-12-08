@@ -13,7 +13,7 @@
  * - `readRedactionSecrets` reads existing keys (environment, the credential
  *   store and a legacy `secrets.json`) only to redact output. It creates no
  *   directory and does not migrate a legacy file.
- * See docs/OBSERVABILITY.md.
+ * See docs/ru/OBSERVABILITY.md.
  */
 import os from 'node:os';
 import path from 'node:path';

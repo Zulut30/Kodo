@@ -70,7 +70,7 @@ const RULES = `# Правила чертежа Kodo
 
 - \`PROJECT.md\` — продуктовое видение. Обязательные непустые разделы-заголовки Markdown: «Цель», «Модули», «Стек», «Критерии готовности». Допустимы нумерация и уточнение после названия, например \`## 2. Модули и интерфейсы\`.
 - \`interfaces/<module>.md\` — замороженный контракт модуля; имя — slug \`[a-z][a-z0-9-]{0,47}\`.
-- \`spec.json\` — ProjectSpec v1 (docs/PROJECTS.md) плюс \`"execution": ${JSON.stringify(DEFAULT_EXECUTION)}\`.
+- \`spec.json\` — ProjectSpec v1 (docs/ru/PROJECTS.md) плюс \`"execution": ${JSON.stringify(DEFAULT_EXECUTION)}\`.
 
 ## Правила spec.json
 
@@ -553,7 +553,7 @@ function extendContext({ prompt, root, at, snapshot, labels, architecture, knowl
 
 const MILESTONE_RULES = `# Правила нового майлстоуна
 
-Файл майлстоуна — JSON \`{ "milestone": {...}, "epics": [...], "tasks": [...] }\` с полями MilestoneSpec, EpicSpec и TaskSpec из docs/PROJECTS.md.
+Файл майлстоуна — JSON \`{ "milestone": {...}, "epics": [...], "tasks": [...] }\` с полями MilestoneSpec, EpicSpec и TaskSpec из docs/ru/PROJECTS.md.
 
 1. ${MILESTONE_TASKS.min}–${MILESTONE_TASKS.max} задач; id майлстоуна, эпиков и задач новые для проекта.
 2. Эпики принадлежат новому майлстоуну, задачи — новым эпикам.

@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement, after-launch]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kodo is in a feature freeze until the 2.0 launch. New ideas are collected with the `after-launch` label and reviewed afterwards.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should Kodo do instead?

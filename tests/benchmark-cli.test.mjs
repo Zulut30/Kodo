@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { parseBenchmarkArgs, benchmarkCli } from '../runtime/benchmark-cli.mjs';
+import { buildBenchmarkReport, receiptFixtures } from '../runtime/benchmark.mjs';
 
 test('Benchmark CLI parses selected native client models modes seed and repeats without provider calls', async () => {
   const parsed = parseBenchmarkArgs([
@@ -28,6 +29,13 @@ test('Benchmark CLI parses selected native client models modes seed and repeats 
   assert.equal(parsed.options.mode, 'deep');
   assert.equal(parsed.options.seed, 42);
   assert.equal(parsed.options.repeats, 2);
+  assert.equal(parsed.options.fixtures.length, 8, 'the launch matrix runs every fixture by default');
+  assert.deepEqual(
+    parseBenchmarkArgs(['run', '--models', 'm', '--fixtures', 'sql-injection,cache-race']).options.fixtures,
+    ['sql-injection', 'cache-race'],
+  );
+  for (const value of ['nope', 'cache-race,cache-race'])
+    assert.throws(() => parseBenchmarkArgs(['run', '--models', 'm', '--fixtures', value]), /fixture/);
   let call;
   const result = await benchmarkCli(['report', process.cwd(), '--json'], {
     reportBenchmark: async value => {
@@ -77,6 +85,29 @@ test('Dedicated CLI entry rejects invalid invocation offline and fixture assets 
   const { defaultFixtures } = await import('../runtime/benchmark-fixtures.mjs');
   assert.deepEqual(
     defaultFixtures.map(item => item.id),
-    ['button-color', 'filename-extension'],
+    [
+      'button-color',
+      'filename-extension',
+      'express-pagination',
+      'todo-patch-endpoint',
+      'react-save-button',
+      'money-format-refactor',
+      'sql-injection',
+      'cache-race',
+    ],
   );
+});
+
+test('Receipts written before fixture selection keep reporting the two pilot fixtures', () => {
+  const legacy = { client: 'codex', models: ['m'], mode: 'quick', repeats: 2, seed: 1 };
+  assert.deepEqual(receiptFixtures(legacy), ['button-color', 'filename-extension']);
+  assert.deepEqual(receiptFixtures({ ...legacy, fixtures: ['cache-race'] }), ['cache-race']);
+  const report = buildBenchmarkReport({
+    id: '00000000-0000-0000-0000-000000000000',
+    identity: { options: legacy, engine: {}, clientVersion: null },
+    capabilities: {},
+    trials: [],
+    complete: false,
+  });
+  assert.deepEqual(report.options.fixtures, ['button-color', 'filename-extension']);
 });

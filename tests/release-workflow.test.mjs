@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 
 const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
-const [verify, smoke, publish] = workflow.split(/\n  (?:smoke|publish):\n/);
+const [verify, smoke, publish, npmJob] = workflow.split(/\n  (?:smoke|publish|npm):\n/);
 
 function assertInOrder(section, tokens) {
   let previous = -1;
@@ -24,7 +24,7 @@ test('release jobs gate publication on a verified tag, fast checks and both nati
   assert.match(verify, /on:\n  push:\n    tags: \['v\*'\]/);
   assert.ok(verify.includes('  pull_request:\n    paths:\n      - .github/workflows/release.yml'));
   assert.match(verify, /permissions:\n  contents: read\n/);
-  assert.equal(workflow.match(/\bwrite\b/g).length, 3);
+  assert.equal(workflow.match(/\bwrite\b/g).length, 4);
   assert.match(publish, /permissions:\n      contents: write\n      id-token: write\n      attestations: write/);
   for (const [, action] of workflow.matchAll(/uses: (\S+)/g)) assert.match(action, /^actions\/[\w-]+@[a-f\d]{40}$/);
   assert.ok(verify.includes('fetch-depth: 0'));
@@ -127,6 +127,7 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
         case "$*" in
           *'.assets | length'*) echo "$ASSET_COUNT" ;;
           *'.isDraft or .isPrerelease'*) if grep -qx published state; then echo false; else echo true; fi ;;
+          *'--jq .isDraft') if grep -qx draft state; then echo true; else echo false; fi ;;
           *) cat state ;;
         esac ;;
       download) printf '%s' "$REMOTE_BYTES" > "$5/$TARBALL"; cp SHA256SUMS "$5/SHA256SUMS" ;;
@@ -134,18 +135,26 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
       *) return 1 ;;
     esac
   }`;
-  for (const [remoteBytes, assetCount, expected] of [
-    ['verified', '2', 'published'],
-    ['damaged', '2', 'draft'],
-    ['verified', '3', 'draft'],
+  // The mock returns the state directly, so pin the jq order that classifies a draft prerelease as a draft.
+  assert.match(publish, /if \.isDraft then "draft" elif \.isPrerelease then "prerelease"/);
+  // A release candidate is a prerelease: a draft is completed, an existing prerelease is kept,
+  // and a stable tag never accepts a prerelease.
+  for (const [tag, initial, remoteBytes, assetCount, expected, ok] of [
+    ['v1.3.0', 'draft', 'verified', '2', 'published', true],
+    ['v1.3.0', 'draft', 'damaged', '2', 'draft', false],
+    ['v1.3.0', 'draft', 'verified', '3', 'draft', false],
+    ['v1.3.0', 'prerelease', 'verified', '2', 'prerelease', false],
+    ['v2.0.0-rc.1', 'draft', 'verified', '2', 'published', true],
+    ['v2.0.0-rc.1', 'draft', 'damaged', '2', 'draft', false],
+    ['v2.0.0-rc.1', 'prerelease', 'verified', '2', 'prerelease', true],
   ]) {
-    writeFileSync(state, 'draft\n');
+    writeFileSync(state, initial + '\n');
     const result = spawnSync(bash, ['--noprofile', '--norc', '-ec', gh + '\n' + step.replace(/^ {10}/gm, '')], {
       cwd: scratch,
       env: {
         ...process.env,
         TARBALL: 'archive.tgz',
-        GITHUB_REF_NAME: 'v1.3.0',
+        GITHUB_REF_NAME: tag,
         RUNNER_TEMP: '.',
         REMOTE_BYTES: remoteBytes,
         ASSET_COUNT: assetCount,
@@ -153,7 +162,7 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
       encoding: 'utf8',
     });
     assert.ifError(result.error);
-    assert.equal(result.status === 0, expected === 'published', result.stderr);
+    assert.equal(result.status === 0, ok, `${tag} ${initial}: ${result.stderr}`);
     assert.equal(readFileSync(state, 'utf8').trim(), expected);
   }
 });
@@ -204,4 +213,35 @@ test('executes tag guard for valid, mismatched and malformed versions', () => {
     ['v1.2.0-beta', '1.2.0-beta', '1.2.0-beta'],
   ])
     assert.throws(() => check(...args), /rejected/);
+});
+
+test('npm publication reuses the verified tarball with provenance after the GitHub release', () => {
+  assert.ok(npmJob, 'npm job exists');
+  assert.ok(
+    npmJob.includes(
+      "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.NPM_PUBLISH == 'true'",
+    ),
+  );
+  assert.match(npmJob, /needs: \[verify-tag, publish\]/);
+  assert.match(npmJob, /permissions:\n      contents: read\n      id-token: write\n/);
+  assertInOrder(npmJob, [
+    'TARBALL: ${{ needs.verify-tag.outputs.tarball }}',
+    "registry-url: 'https://registry.npmjs.org'",
+    'artifact-ids: ${{ needs.verify-tag.outputs.artifact-id }}',
+    'sha256sum --check --strict SHA256SUMS',
+    'NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}',
+    'npm view "@zulut30/kodo@$version" version',
+    '*-*) dist_tag=next',
+    'npm publish "./$TARBALL" --access public --provenance --tag "$dist_tag"',
+  ]);
+  assert.doesNotMatch(npmJob, /npm pack|npm ci/);
+});
+
+test('release tags accept stable versions and numbered release candidates only', () => {
+  const source = /!\/(\^v[^\n]+?\$)\/\.test\(tag\)/.exec(verify)?.[1];
+  assert.ok(source, 'tag pattern found');
+  const pattern = new RegExp(source);
+  for (const tag of ['v2.0.0', 'v2.0.0-rc.1', 'v10.2.3-beta.4']) assert.match(tag, pattern);
+  for (const tag of ['v2.0', 'v2.0.0-rc', 'v2.0.0-rc.01', 'v02.0.0', 'v2.0.0-next.1', '2.0.0'])
+    assert.doesNotMatch(tag, pattern);
 });

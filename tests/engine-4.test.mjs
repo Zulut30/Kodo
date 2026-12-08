@@ -528,9 +528,9 @@ test('Engine prepares once and resumes a host plan after reopening state without
   assert.equal(services.calls.planner, 0);
   assert.equal(services.calls.worker.length, 0);
   assert.equal(await exists(path.join(prepared.artifacts, 'plan.schema.json')), true);
-  // Every file docs/RUNTIME.md promises in artifacts for awaiting_plan exists; the analysis is the
+  // Every file docs/ru/RUNTIME.md promises in artifacts for awaiting_plan exists; the analysis is the
   // `analysis` field and its immutable evidence copy.
-  const runtimeDoc = await readFile(new URL('../docs/RUNTIME.md', import.meta.url), 'utf8');
+  const runtimeDoc = await readFile(new URL('../docs/ru/RUNTIME.md', import.meta.url), 'utf8');
   const promised = /В состоянии `awaiting_plan` каталог `artifacts` содержит (.+?)\.\s/.exec(runtimeDoc);
   assert.ok(promised, 'RUNTIME.md names the awaiting_plan artifacts');
   const named = [...promised[1].matchAll(/`([\w.-]+\.(?:json|md))`/g)].map(match => match[1]);

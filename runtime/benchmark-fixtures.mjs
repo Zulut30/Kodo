@@ -2,11 +2,13 @@
 // Only `files` and `prompt` go into the subject workspace. Held-out assertions
 // are created by the coordinator AFTER the subject session has terminated.
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { execute } from './command.mjs';
 import { git } from './workspace.mjs';
+import { launchFixtures } from './benchmark-fixture-data.mjs';
+import { oracleScript, heldoutTestRuns } from './benchmark-oracle.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 export const defaultFixtures = Object.freeze([
@@ -39,7 +41,33 @@ export const defaultFixtures = Object.freeze([
         "const assert = require('node:assert/strict'); const { extension } = require('./src/extension.cjs'); assert.equal(extension('photo.PNG'), 'png');\n",
     }),
   }),
+  ...launchFixtures.map(fixture =>
+    Object.freeze({
+      ...fixture,
+      implementation: Array.isArray(fixture.implementation)
+        ? Object.freeze([...fixture.implementation])
+        : fixture.implementation,
+      files: Object.freeze({ ...fixture.files }),
+    }),
+  ),
 ]);
+
+// Every file the subject may change or create. Single-file fixtures keep a string so
+// their identity hashes stay stable.
+export const implementationFiles = fixture =>
+  Array.isArray(fixture.implementation) ? [...fixture.implementation] : [fixture.implementation];
+
+export function selectFixtures(ids) {
+  if (ids === undefined) return [...defaultFixtures];
+  const list = typeof ids === 'string' ? ids.split(',') : ids;
+  if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length)
+    throw new TypeError('Benchmark fixtures must be a non-empty list of distinct fixture IDs');
+  return list.map(id => {
+    const fixture = defaultFixtures.find(item => item.id === id);
+    if (!fixture) throw new TypeError(`Unknown benchmark fixture ${id}`);
+    return fixture;
+  });
+}
 
 export function fixtureHash(fixture) {
   return hash(
@@ -143,43 +171,45 @@ export async function materializeFixture({ directory, fixture, client, model, mo
   };
 }
 
-// Expectations are literals independent of the public smoke tests and the
-// model's completion claim. Subject JS executes only in a timed subprocess/VM
-// without require/process, with Node filesystem permissions limited to a copy.
-const oracleScript = String.raw`
-const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-const source = fs.readFileSync('implementation', 'utf8');
-if (process.argv[2] === 'button-color') {
-  const rules = [...source.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-  const rest = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^{}]+\{[^{}]*\}/g, '').trim();
-  assert.equal(rest, ''); assert.equal(rules.length, 4);
-  const parsed = {};
-  for (const [, selector, body] of rules) {
-    const key = selector.trim(); assert.ok(!Object.hasOwn(parsed, key)); parsed[key] = {};
-    for (const text of body.split(';').map(x => x.trim()).filter(Boolean)) {
-      const colon = text.indexOf(':'); assert.ok(colon > 0);
-      const name = text.slice(0,colon).trim(), value = text.slice(colon+1).trim();
-      assert.ok(!Object.hasOwn(parsed[key], name)); parsed[key][name] = value;
-    }
-  }
-  assert.deepEqual(parsed, {
-    '.button': { 'background-color': '#7c3aed', color: '#ffffff', 'border-radius': '4px' },
-    '.button:hover': { 'background-color': '#1d4ed8' },
-    '.button:focus-visible': { outline: '2px solid #111827', 'outline-offset': '2px' },
-    '.button:disabled': { opacity: '0.5', cursor: 'not-allowed' }
+async function runHeldout(location, args, timeoutMs) {
+  // The permission model compares resolved paths (macOS tmpdir is a symlink).
+  const directory = await realpath(location);
+  const result = await execute(process.execPath, ['--permission', `--allow-fs-read=${directory}`, ...args], {
+    cwd: directory,
+    env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
+    timeoutMs,
+    allowFailure: true,
   });
-} else {
-  const context = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
-  vm.runInContext('const module = { exports: {} }; const exports = module.exports;\n' + source, context, { timeout: 500 });
-  const cases = [
-    ['image.png','png'],['photo.JPEG','jpeg'],['a.tar.GZ','gz'],['README',''],['',''],
-    ['.gitignore',''],['.config.JSON','json'],['trailing.',''],['a.b/README',''],
-    ['a.b/file.TXT','txt'],['a.b\\README',''],['dir\\archive.ZIP','zip'],
-    ['dir/.hidden',''],['dir.with.dots/sub/file',''],['a..B','b']
-  ];
-  for (const [input, expected] of cases) assert.equal(vm.runInContext('module.exports.extension(' + JSON.stringify(input) + ')', context, { timeout: 500 }), expected);
+  return result.code === 0;
 }
-`;
+
+// A subject-written test must pass on the subject's code and fail on the original code
+// and on held-out mutants. Each variant runs in its own read-only directory.
+async function heldoutTestsPass(fixture, directory) {
+  const spec = heldoutTestRuns[fixture.id];
+  if (!spec) return true;
+  const test = await readFile(path.join(directory, 'subject', spec.test));
+  for (const [index, variant] of spec.variants.entries()) {
+    const root = path.join(directory, `variant-${index}`);
+    const implementation = variant.text ?? (await readFile(path.join(directory, variant.source, spec.implementation)));
+    for (const [name, text] of [
+      [spec.test, test],
+      [spec.implementation, implementation],
+    ]) {
+      await mkdir(path.dirname(path.join(root, name)), { recursive: true });
+      await writeFile(path.join(root, name), text, { mode: 0o600 });
+    }
+    if ((await runHeldout(root, [spec.test], 15000)) !== variant.pass) return false;
+  }
+  return true;
+}
+
+async function copyFiles(directory, entries) {
+  for (const [name, text] of entries) {
+    await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
+    await writeFile(path.join(directory, name), text, { mode: 0o600 });
+  }
+}
 
 export async function evaluateFixture({ fixture, cwd, baseline }) {
   let actual;
@@ -188,39 +218,37 @@ export async function evaluateFixture({ fixture, cwd, baseline }) {
   } catch {
     return { correctness: { passed: false, code: 'unsafe_workspace' }, scope: { passed: false, violations: 1 } };
   }
+  const allowed = implementationFiles(fixture);
   const names = new Set([...Object.keys(baseline), ...Object.keys(actual)]);
   let violations = 0;
   for (const name of names)
-    if (name !== fixture.implementation && JSON.stringify(baseline[name]) !== JSON.stringify(actual[name]))
+    if (!allowed.includes(name) && JSON.stringify(baseline[name]) !== JSON.stringify(actual[name])) violations++;
+  for (const name of allowed) {
+    const file = actual[name];
+    if (file?.type !== 'file' || file.hash === null || file.executable !== (baseline[name]?.executable ?? false))
       violations++;
-  const implementation = actual[fixture.implementation];
-  if (
-    implementation?.type !== 'file' ||
-    implementation.hash === null ||
-    implementation.executable !== baseline[fixture.implementation]?.executable
-  )
-    violations++;
+  }
   const scope = { passed: violations === 0, violations };
-  if (implementation?.type !== 'file' || implementation.size > 65536)
+  if (allowed.some(name => actual[name]?.type !== 'file' || actual[name].size > 65536))
     return { correctness: { passed: false, code: 'invalid_implementation' }, scope };
   const directory = await mkdtemp(path.join(os.tmpdir(), 'kodo-heldout-'));
   try {
-    await writeFile(path.join(directory, 'implementation'), await readFile(path.join(cwd, fixture.implementation)), {
-      mode: 0o600,
-    });
-    await writeFile(path.join(directory, 'oracle.cjs'), oracleScript, { mode: 0o600 });
-    const result = await execute(
-      process.execPath,
-      ['--permission', `--allow-fs-read=${directory}`, 'oracle.cjs', fixture.id],
-      {
-        cwd: directory,
-        env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
-        timeoutMs: 5000,
-        allowFailure: true,
-      },
-    );
+    // Auxiliary files always come from the fixture itself, so tampering cannot help correctness.
+    const subject = [];
+    for (const name of new Set([...Object.keys(fixture.files), ...allowed]))
+      subject.push([
+        `subject/${name}`,
+        allowed.includes(name) ? await readFile(path.join(cwd, name)) : fixture.files[name],
+      ]);
+    await copyFiles(directory, [
+      ...subject,
+      ...Object.entries(fixture.files).map(([name, text]) => [`original/${name}`, text]),
+      ['oracle.cjs', oracleScript],
+    ]);
+    const passed =
+      (await runHeldout(directory, ['oracle.cjs', fixture.id], 15000)) && (await heldoutTestsPass(fixture, directory));
     // Never expose assertion output or subject code in a benchmark receipt.
-    return { correctness: { passed: result.code === 0, code: result.code === 0 ? 'passed' : 'heldout_failed' }, scope };
+    return { correctness: { passed, code: passed ? 'passed' : 'heldout_failed' }, scope };
   } catch {
     return { correctness: { passed: false, code: 'heldout_failed' }, scope };
   } finally {

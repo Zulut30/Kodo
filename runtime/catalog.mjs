@@ -10,6 +10,8 @@ const entries = {
   preset: 'PRESET.md',
 };
 const versionPattern = /^\d+\.\d+\.\d+$/;
+// The toolkit itself may ship release candidates (2.0.0-rc.1); components stay plain semver.
+const toolkitVersionPattern = /^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/;
 const idPattern = /^(skills|agents|pipelines|mcp|presets)\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export function safeRelative(value) {
@@ -82,7 +84,7 @@ export function validateManifest(registry) {
   if (
     !registry ||
     registry.schemaVersion !== 1 ||
-    !versionPattern.test(registry.version) ||
+    !toolkitVersionPattern.test(registry.version) ||
     !Array.isArray(registry.components) ||
     !registry.components.length
   ) {
