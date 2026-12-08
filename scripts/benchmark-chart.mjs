@@ -9,7 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const metrics = {
-  passed: { label: 'Passed hidden oracle and stayed in scope', value: trial => trial.passed === true },
+  passed: {
+    label: 'Run succeeded, passed the hidden oracle and stayed in scope',
+    value: trial => trial.passed === true,
+  },
   correctness: { label: 'Passed hidden oracle', value: trial => trial.correctness?.passed === true },
   scope: { label: 'Stayed within the allowed files', value: trial => trial.scope?.passed === true },
 };
