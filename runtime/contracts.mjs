@@ -53,10 +53,14 @@ export const reviewSchema = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['file', 'severity', 'problem', 'fix'],
+        required: ['file', 'severity', 'blocking', 'requirement', 'problem', 'fix'],
         properties: {
           file: { type: 'string' },
           severity: { enum: ['blocker', 'major', 'minor'] },
+          // true only for a violated requirement or acceptance criterion, a regression of existing
+          // behavior or tests, or a security vulnerability; `requirement` names which one.
+          blocking: { type: 'boolean' },
+          requirement: { type: 'string' },
           problem: { type: 'string' },
           fix: { type: 'string' },
         },

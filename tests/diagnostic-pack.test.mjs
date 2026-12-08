@@ -139,6 +139,8 @@ test('diagnostic-pack preserves review fix and does not treat a single generic c
         {
           file: 'src/api.mjs',
           severity: 'major',
+          blocking: true,
+          requirement: 'Task requirement',
           problem: 'Missing null guard on payload',
           fix: 'Return 400 when payload is null',
         },

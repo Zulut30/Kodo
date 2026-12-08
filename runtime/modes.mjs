@@ -8,6 +8,15 @@ export const profiles = Object.freeze({
   deep: Object.freeze({ researchBudget: 40, gemini: true, maxTasks: 24, repairRounds: 5, concurrency: 2 }),
 });
 export const modeProfiles = profiles;
+/**
+ * Native reasoning effort per session stage. Quick runs plan and review small changes, so those
+ * coordinator sessions use less effort; implementation keeps the client's own setting. Stages
+ * without an entry, and standard/deep runs, keep the client default.
+ */
+export const roleEffort = Object.freeze({
+  quick: Object.freeze({ plan: 'low', review: 'medium' }),
+});
+export const effortLevels = Object.freeze(['low', 'medium', 'high']);
 
 export function normalizeMode(value) {
   if (value === undefined || modeNames.includes(value)) return value;

@@ -234,7 +234,14 @@ const envKeys = [
   'GIT_CONFIG_GLOBAL',
   'GIT_TERMINAL_PROMPT',
 ];
-const STYLE = { file: 'alpha.txt', severity: 'major', problem: 'Prefer another wording (style)', fix: 'Reword it' };
+const STYLE = {
+  file: 'alpha.txt',
+  severity: 'major',
+  blocking: true,
+  requirement: 'Task requirement',
+  problem: 'Prefer another wording (style)',
+  fix: 'Reword it',
+};
 
 function git(cwd, ...args) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });

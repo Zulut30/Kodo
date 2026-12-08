@@ -56,7 +56,7 @@ Modes:
 
 | Mode | What happens | Use it for |
 | --- | --- | --- |
-| `quick` | Local plan, one developer task, your checks, independent review | Small fixes; the default for the benchmark |
+| `quick` | Light planning, up to two tasks, your checks, a medium-effort independent review, one repair round | Small fixes; the default for the benchmark |
 | `standard` | Planner session, scoped tasks, checks, review and repair | Most features and bug fixes |
 | `deep` | Adds external analysis and research when configured | Large or unfamiliar changes |
 
@@ -67,7 +67,7 @@ Without `--mode`, Kodo picks one from the task. Delivery is off by default: veri
 1. **Plan.** A planner splits the task into nodes with explicit write scopes and acceptance criteria. In `quick` mode, small tasks are planned locally.
 2. **Execute.** Each node runs in its own worktree. Kodo rejects edits outside the node's scope before integration.
 3. **Verify.** Kodo runs the configured test and build commands and any enabled gates, and records exit codes and logs.
-4. **Review.** A fresh session receives the plan, the diff and the check output, never the implementer's conversation. Its findings trigger bounded repair rounds; the mode caps them (`quick` allows one) and `repairRounds` in the config sets the upper limit.
+4. **Review.** A fresh session receives the plan, the diff and the check output, never the implementer's conversation. Only findings that violate a stated requirement, break existing behavior or tests, or add a security hole block the run and go to a repair round. The mode caps repair rounds (`quick` allows one), and `repairRounds` in the config sets the upper limit. Anything else (hardening beyond the task, style, refactoring ideas) is reported as a recommendation and does not block.
 5. **Deliver.** Verified commits land on a local `kodo/<run-id>` branch for you to merge. With delivery enabled, Kodo pushes, opens a PR, waits for the required checks and merges it, and can cut a release.
 
 Every step is written to a local SQLite store and an audit log, so a run can be inspected and resumed.

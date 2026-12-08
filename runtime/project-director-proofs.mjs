@@ -31,6 +31,7 @@ import {
   npmCountOutcome,
 } from './task-fast-checks.mjs';
 import { arbitrationAccepts, arbitrationReceiptValue } from './gate-arbiter.mjs';
+import { blockingFinding } from './engine-verification-helpers.mjs';
 
 export const fail = code => {
   throw Object.assign(new Error(`Project ${code}`), { code: `project_${code}` });
@@ -247,9 +248,7 @@ async function assertFullReceipts(engine, run, gateContext = null) {
   // this verified head and to that review receipt (16B1); its immutable receipt is checked too.
   const arbitrated = gateContext !== null && run.review?.passed === false && arbitrationAccepts(run);
   requireValue(
-    (arbitrated ||
-      (run.review?.passed === true &&
-        !run.review.findings?.some(row => ['major', 'blocker'].includes(row.severity)))) &&
+    (arbitrated || (run.review?.passed === true && !run.review.findings?.some(blockingFinding))) &&
       (await reviewOfHead(run)),
     'review_stale',
   );

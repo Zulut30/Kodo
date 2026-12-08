@@ -150,6 +150,8 @@ async function fixture(
                   {
                     file: 'value.mjs',
                     severity: 'major',
+                    blocking: true,
+                    requirement: 'Task requirement',
                     problem: 'Confirmed missing edge case',
                     fix: 'Preserve the edge case',
                   },

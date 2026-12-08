@@ -37,7 +37,14 @@ test('Engine completes pending verification repair before upstream main synchron
           output: {
             passed: false,
             findings: [
-              { severity: 'major', file: 'src/value.mjs', problem: 'Expected value three', fix: 'Export three' },
+              {
+                severity: 'major',
+                blocking: true,
+                requirement: 'Task requirement',
+                file: 'src/value.mjs',
+                problem: 'Expected value three',
+                fix: 'Export three',
+              },
             ],
           },
         };
@@ -655,6 +662,8 @@ test('Engine reruns checks and independent review after repairing a confirmed re
               {
                 file: 'src/value.mjs',
                 severity: 'major',
+                blocking: true,
+                requirement: 'Task requirement',
                 problem: 'Required reviewFix marker is absent',
                 fix: 'Add reviewFix=true export',
               },

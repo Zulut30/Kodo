@@ -159,6 +159,8 @@ test('Quick rejects contradictory passing review receipts with blocker or major 
               {
                 file: 'value.mjs',
                 severity,
+                blocking: true,
+                requirement: 'Task requirement',
                 problem: 'A confirmed acceptance condition is missing',
                 fix: 'Implement the missing condition',
               },
@@ -320,4 +322,91 @@ test('An unconfirmed stop of a client stops the run with that reason and spends 
   const node = Object.values(result.nodes)[0];
   assert.deepEqual([node.attempt, node.stopped], [0, undefined], 'no repair round was spent');
   assert.equal(fx.sessions.filter(request => !request.schema.properties.tasks).length, 1, 'no second worker start');
+});
+
+const reviewWith = (fx, findings, passed = false) => {
+  const original = fx.provider.runSession;
+  fx.provider.runSession = async request => {
+    const response = await original(request);
+    if (request.schema?.properties?.passed) response.output = { passed, findings };
+    return response;
+  };
+};
+const recommendation = {
+  file: 'value.mjs',
+  severity: 'major',
+  blocking: false,
+  requirement: '',
+  problem: 'Very large inputs lose precision (not required by the task)',
+  fix: 'Use BigInt',
+};
+
+test('Review recommendations never block: a review failed only by non-blocking findings succeeds without repair', async t => {
+  const fx = await fixture(t);
+  reviewWith(fx, [recommendation, { ...recommendation, severity: 'minor', problem: 'Naming' }]);
+  const run = await fx.engine.create('Set value to one', { project: fx.project, mode: 'quick' });
+  const result = await fx.engine.run(run.id);
+  assert.equal(result.state, 'succeeded', result.error?.message);
+  assert.equal(result.review.passed, true);
+  assert.deepEqual(
+    result.review.findings.map(row => [row.severity, row.blocking]),
+    [
+      ['major', false],
+      ['minor', false],
+    ],
+    'recommendations stay in the review receipt',
+  );
+  assert.equal(fx.calls.filter(call => call === 'worker').length, 1);
+});
+
+test('A failed review with no findings stays failed, and a repair receives only blocking findings', async t => {
+  const empty = await fixture(t);
+  reviewWith(empty, []);
+  const blocked = await empty.engine.run(
+    (await empty.engine.create('Set value to one', { project: empty.project, mode: 'quick' })).id,
+  );
+  assert.equal(blocked.state, 'blocked');
+  assert.equal(blocked.review.passed, false);
+
+  const fx = await fixture(t);
+  const violation = {
+    file: 'value.mjs',
+    severity: 'major',
+    blocking: true,
+    requirement: 'value must be one',
+    problem: 'BLOCKING_VALUE_NOT_ONE',
+    fix: 'Export one',
+  };
+  reviewWith(fx, [violation, { ...recommendation, problem: 'RECOMMENDATION_ONLY' }], true);
+  const run = await fx.engine.create('Set value to one', { project: fx.project, mode: 'quick' });
+  const result = await fx.engine.run(run.id);
+  assert.equal(result.state, 'blocked');
+  assert.equal(result.review.passed, false, 'a blocking finding overrides the reviewer success boolean');
+  const repair = fx.engine.store.events(run.id).find(event => event.type === 'repair_required');
+  assert.ok(repair, 'a repair round was requested');
+  assert.match(repair.data.problem, /BLOCKING_VALUE_NOT_ONE/);
+  assert.doesNotMatch(repair.data.problem, /RECOMMENDATION_ONLY/);
+});
+
+test('Quick runs plan with low and review with medium effort; implementation and standard runs keep the client setting', async t => {
+  for (const mode of ['quick', 'standard']) {
+    const fx = await fixture(t);
+    const seen = [];
+    const original = fx.provider.runSession;
+    fx.provider.runSession = async request => {
+      seen.push([
+        request.schema?.properties?.passed ? 'review' : request.schema?.properties?.tasks ? 'plan' : 'other',
+        request.effort ?? null,
+      ]);
+      return original(request);
+    };
+    const run = await fx.engine.create('Set value to one', { project: fx.project, mode });
+    const result = await fx.engine.run(run.id);
+    assert.equal(result.state, 'succeeded', result.error?.message);
+    const effort = Object.fromEntries(seen.filter(([kind]) => kind !== 'other'));
+    const others = seen.filter(([kind]) => kind === 'other').map(([, value]) => value);
+    if (mode === 'quick') assert.deepEqual(effort, { plan: 'low', review: 'medium' });
+    else assert.deepEqual(effort, { plan: null, review: null });
+    assert.ok(others.length > 0 && others.every(value => value === null), 'workers keep the client setting');
+  }
 });

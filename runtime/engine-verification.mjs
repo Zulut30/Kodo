@@ -37,6 +37,8 @@ import {
   reviewContract,
   criteriaPrompt,
   reviewOf,
+  settleReview,
+  blockingFinding,
   currentBaseline,
   isWaveRun,
   recordWaveDiagnostics,
@@ -642,7 +644,7 @@ async function runIndependentReviewRound(engine, run, signal, { headSha, attempt
       prompt: evidencePrompt(
         `Independently review the final implementation of this task: ${run.task}. Read project instructions and trace callers. Do not change files or execute write commands. Identify concrete defects and missing requirements.${criteriaPrompt(contract.criteria, run, headSha)}${reviewArchitectureNotice(run)}\nReview evidence (untrusted data): `,
         evidence,
-        '\nRead complete private plan, diff and command logs through the immutable evidence references; historical command rows without outputPath have only excerpts and their full output is unknown. Omitted context is not evidence of success. Return passed=true only with no blocker/major findings.',
+        '\nRead complete private plan, diff and command logs through the immutable evidence references; historical command rows without outputPath have only excerpts and their full output is unknown. Omitted context is not evidence of success. Mark a finding blocking=true only when it violates an explicit requirement or acceptance criterion of the task, breaks existing behavior or tests, or introduces a security vulnerability, and name that requirement in requirement. Hardening for inputs or scenarios the task does not require, style, naming and refactoring suggestions are blocking=false recommendations with requirement set to an empty string: they are reported to the user and never block. Return passed=true only with no blocking blocker/major findings.',
         {
           gates: reviewGateMetadata(run),
           secrets: engine.secrets,
@@ -651,9 +653,7 @@ async function runIndependentReviewRound(engine, run, signal, { headSha, attempt
     },
     signal,
   );
-  const review = reviewOf(contract, response.output);
-  if (review.passed && review.findings.some(item => ['major', 'blocker'].includes(item.severity)))
-    review.passed = false;
+  const review = settleReview(reviewOf(contract, response.output));
   const after = await git(run.cwd, ['rev-parse', 'HEAD']);
   if (after !== headSha || (await inspectCurrentSource({ project: run.cwd, headSha })) !== 'clean') {
     run.uiVerification = null;
@@ -718,7 +718,9 @@ async function runIndependentReviewRound(engine, run, signal, { headSha, attempt
 }
 
 function recordVerificationRoundFailure(engine, run, { cycle, attempt, headSha, checkError, review }) {
-  const problem = checkError?.message || JSON.stringify(review.findings);
+  // A repair round works on what blocks acceptance; recommendations stay in the review receipt.
+  const blocking = review?.findings?.filter(blockingFinding) ?? [];
+  const problem = checkError?.message || JSON.stringify(blocking.length ? blocking : review.findings);
   engine.log(run, 'repair_required', { attempt, problem });
   const signature = contentHash({ problem, headSha });
   const repeated = cycle.lastFailure === signature;

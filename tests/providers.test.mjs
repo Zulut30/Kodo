@@ -21,6 +21,7 @@ import path from 'node:path';
 import { research } from '../runtime/research.mjs';
 import { planSchema, resultSchema, reviewSchema, validate } from '../runtime/contracts.mjs';
 import { reviewContract } from '../runtime/engine-verification.mjs';
+import { blockingFinding, settleReview } from '../runtime/engine-verification-helpers.mjs';
 import { SESSION_SCHEMA, MILESTONE_SESSION_SCHEMA } from '../runtime/project-bootstrap.mjs';
 
 const secrets = {
@@ -1790,3 +1791,39 @@ test(
     assert.equal(failed.fallback, true);
   },
 );
+
+test('Session effort maps to each native client flag and rejects unknown levels', () => {
+  const codex = sessionInvocation({ client: 'codex', model: 'm', cwd: process.cwd(), effort: 'low' }).args;
+  assert.ok(codex.indexOf('model_reasoning_effort="low"') < codex.indexOf('exec'), 'a global Codex override');
+  assert.equal(codex[codex.indexOf('model_reasoning_effort="low"') - 1], '-c');
+  const claude = sessionInvocation({
+    client: 'claude-code',
+    model: 'sonnet',
+    cwd: process.cwd(),
+    effort: 'medium',
+  }).args;
+  assert.equal(claude[claude.indexOf('--effort') + 1], 'medium');
+  for (const client of ['codex', 'claude-code']) {
+    const plain = sessionInvocation({ client, model: 'm', cwd: process.cwd() }).args.join(' ');
+    assert.doesNotMatch(plain, /effort/, 'no effort keeps the client setting');
+    assert.throws(() => sessionInvocation({ client, model: 'm', cwd: process.cwd(), effort: 'max' }), /усилий/);
+  }
+});
+
+test('Review verdicts block only on blocking major findings; legacy findings stay blocking', () => {
+  const finding = (severity, blocking) => ({ file: 'a', severity, blocking, requirement: '', problem: 'p', fix: 'f' });
+  assert.equal(blockingFinding(finding('major', true)), true);
+  assert.equal(blockingFinding(finding('blocker', true)), true);
+  assert.equal(blockingFinding(finding('minor', true)), false);
+  assert.equal(blockingFinding(finding('major', false)), false);
+  assert.equal(blockingFinding({ severity: 'major' }), true, 'receipts saved before the field keep blocking');
+  assert.equal(settleReview({ passed: true, findings: [finding('major', true)] }).passed, false);
+  assert.equal(settleReview({ passed: false, findings: [finding('major', false)] }).passed, true);
+  assert.equal(settleReview({ passed: false, findings: [] }).passed, false);
+  assert.equal(settleReview({ passed: true, findings: [finding('minor', true)] }).passed, true);
+  assert.throws(
+    () =>
+      validate(reviewSchema, { passed: true, findings: [{ file: 'a', severity: 'major', problem: 'p', fix: 'f' }] }),
+    /blocking|requirement|Некоррект/i,
+  );
+});
