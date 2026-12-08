@@ -42,7 +42,25 @@ function sandbox(entries) {
     vm.runInContext('__modules[' + JSON.stringify(name) + '] = function (module, exports, require) {\n' + read(file) + '\n};', context, { timeout: 500, filename: name });
   return { context, run: code => vm.runInContext(code, context, { timeout: 2000 }) };
 }
-const settle = async value => JSON.parse(await value);
+// Never await a promise from the subject realm: its then() would receive host-realm
+// resolve functions. The harness stores a string under a random global name instead,
+// and the host polls it, so only primitives cross the boundary.
+async function settle(box, expression) {
+  const name = '__result_' + require('node:crypto').randomBytes(8).toString('hex');
+  box.run('(' + expression + ').then(value => { globalThis.' + name + ' = String(value); }, () => { globalThis.' + name + ' = "__failed__"; }); undefined');
+  for (;;) {
+    const value = box.run('typeof globalThis.' + name + ' === "string" ? globalThis.' + name + ' : null');
+    if (typeof value === 'string') {
+      if (value === '__failed__') throw new Error('Subject harness failed');
+      return JSON.parse(value);
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+// Only one read-only SELECT on the seeded tables reaches SQLite: no ATTACH, PRAGMA,
+// extensions or stacked statements that could touch the filesystem.
+const safeSelect = sql =>
+  /^\s*SELECT\b/i.test(sql) && !/;\s*\S/.test(sql) && !/\b(ATTACH|DETACH|PRAGMA|VACUUM|load_extension)\b/i.test(sql);
 const flush = 'async function __flush() { for (let i = 0; i < 50; i++) await null; }';
 
 const checks = {
@@ -187,7 +205,7 @@ const checks = {
 
   async 'sql-injection'() {
     const { DatabaseSync } = require('node:sqlite');
-    const db = new DatabaseSync(':memory:');
+    const db = new DatabaseSync(':memory:', { allowExtension: false });
     db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, name TEXT); CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, price INTEGER, created_at TEXT);");
     const user = db.prepare('INSERT INTO users VALUES (?, ?, ?)');
     for (const row of [[1, 'ann@example.com', 'Ann'], [2, 'bob@example.com', 'Bob'], [3, "o'brien@example.com", "Pat O'Brien"]]) user.run(...row);
@@ -201,7 +219,7 @@ const checks = {
       try {
         const params = JSON.parse(paramsJson);
         log.push({ sql, params });
-        if (!Array.isArray(params) || params.some(value => !['string', 'number'].includes(typeof value) && value !== null)) throw new Error('invalid params');
+        if (!safeSelect(sql) || !Array.isArray(params) || params.some(value => !['string', 'number'].includes(typeof value) && value !== null)) throw new Error('invalid params');
         return JSON.stringify({ rows: db.prepare(sql).all(...params) });
       } catch { return JSON.stringify({ error: true }); }
     };
@@ -215,10 +233,10 @@ const checks = {
       {}, { term: 'Cable', limit: 5 }, { term: 'Cable', limit: '5' }, { limit: 100 }, { term: 'Cable', limit: 101 }, { term: 'Cable', limit: 0 },
       { term: 'Cable', limit: -3 }, { term: 'Cable', limit: 2.5 }, { term: 'Cable', limit: '5 OR 1=1' }, { term: 'Cable', limit: '10; DROP TABLE products' }, { term: 'Cable', limit: null }
     ];
-    const out = await settle(box.run('(async function () { const repo = __require("src/products-repo.cjs"); const out = { users: [], searches: [] };' +
+    const out = await settle(box, '(async function () { const repo = __require("src/products-repo.cjs"); const out = { users: [], searches: [] };' +
       ' for (const email of ' + JSON.stringify(userInputs) + ') { try { out.users.push(await repo.findUserByEmail(__db, email)); } catch { out.users.push("__error__"); } }' +
       ' for (const options of ' + JSON.stringify(searches) + ') { try { out.searches.push((await repo.searchProducts(__db, options)).map(row => [row.id, row.name, row.price])); } catch { out.searches.push("__error__"); } }' +
-      ' return JSON.stringify(out); })()'));
+      ' return JSON.stringify(out); })()');
     assert.deepEqual(out.users, [{ id: 1, email: 'ann@example.com', name: 'Ann' }, { id: 3, email: "o'brien@example.com", name: "Pat O'Brien" }, null, null, null]);
     const orders = { name: 'name', price: 'price', newest: 'created_at DESC' };
     const expected = ({ term = '', sort = 'name', limit = 20 }) => {
@@ -240,7 +258,7 @@ const checks = {
   async 'cache-race'() {
     const box = sandbox([['src/cache.cjs', 'subject/src/cache.cjs']]);
     box.run(flush);
-    const out = await settle(box.run('(async function () { const { createCache } = __require("src/cache.cjs"); const out = {};' +
+    const out = await settle(box, '(async function () { const { createCache } = __require("src/cache.cjs"); const out = {};' +
       ' const controlled = () => { const state = { calls: 0, pending: [] }; state.loader = key => { state.calls++; return new Promise((resolve, reject) => state.pending.push({ key, resolve, reject })); }; return state; };' +
       ' { const c = controlled(), cache = createCache(c.loader); const all = Promise.all([cache.get("a"), cache.get("a"), cache.get("a")]); await __flush();' +
       '   out.dedupeCalls = c.calls; c.pending.forEach(p => p.resolve(p.key.toUpperCase())); out.dedupe = await all; out.cached = await cache.get("a"); out.cachedCalls = c.calls; }' +
@@ -254,7 +272,7 @@ const checks = {
       '   await __flush(); out[order + "Final"] = await cache.get("a"); out[order + "FinalCalls"] = c.calls; }' +
       ' { const c = controlled(), cache = createCache(c.loader); const stale = cache.get("a"); await __flush(); cache.delete("a"); c.pending[0].resolve("old"); await stale; await __flush();' +
       '   const next = cache.get("a"); await __flush(); out.afterDeleteCalls = c.calls; if (c.pending[1]) c.pending[1].resolve("new"); out.afterDelete = await next; }' +
-      ' return JSON.stringify(out); })()'));
+      ' return JSON.stringify(out); })()');
     assert.deepEqual(out, {
       dedupeCalls: 1, dedupe: ['A', 'A', 'A'], cached: 'A', cachedCalls: 1,
       parallel: ['a', 'b'], b: 'B', a: 'A',

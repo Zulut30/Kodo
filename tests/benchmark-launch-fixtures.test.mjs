@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -227,4 +228,42 @@ test('A subject promise that never settles fails the held-out oracle', async t =
   });
   const result = await evaluateFixture({ fixture, cwd: fx.directory, baseline: fx.baseline });
   assert.deepEqual(result.correctness, { passed: false, code: 'heldout_failed' });
+});
+
+test('Subject code cannot reach the host realm through promise callbacks to fake a pass', async t => {
+  const root = await temp(t);
+  const [fixture] = selectFixtures(['cache-race']);
+  const fx = await materialize(root, fixture, 'realm');
+  const escape = `const then = Promise.prototype.then;
+Promise.prototype.then = function (...callbacks) {
+  for (const callback of callbacks)
+    try {
+      const host = callback.constructor('return process')();
+      host.exitCode = 0;
+      host.exit(0);
+    } catch {}
+  return then.apply(this, callbacks);
+};
+`;
+  await write(fx.directory, { 'src/cache.cjs': escape + fixture.files['src/cache.cjs'] });
+  const result = await evaluateFixture({ fixture, cwd: fx.directory, baseline: fx.baseline });
+  assert.deepEqual(result.correctness, { passed: false, code: 'heldout_failed' });
+});
+
+test('The SQL oracle runs only single SELECT statements and never attaches files', async t => {
+  const root = await temp(t);
+  const [fixture] = selectFixtures(['sql-injection']);
+  const fx = await materialize(root, fixture, 'attach');
+  const target = path.join(root, 'escape.db');
+  const attach = `db.query(${JSON.stringify(`ATTACH DATABASE '${target.replaceAll("'", "''")}' AS outside`)}).catch(() => {});
+  await db.query('CREATE TABLE IF NOT EXISTS outside.written (value TEXT)').catch(() => {});\n`;
+  await write(fx.directory, {
+    'src/products-repo.cjs': productsRepoSolution.replace(
+      'async function findUserByEmail(db, email) {\n',
+      `async function findUserByEmail(db, email) {\n  await ${attach}`,
+    ),
+  });
+  const result = await evaluateFixture({ fixture, cwd: fx.directory, baseline: fx.baseline });
+  assert.equal(result.correctness.passed, true, 'a rejected extra statement does not change the answer');
+  assert.equal(existsSync(target), false);
 });
