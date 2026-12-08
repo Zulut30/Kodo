@@ -119,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if release_state="$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq 'if .isPrerelease then "prerelease" elif .isDraft then "draft" else "published" end')"; then
+          if release_state="$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease --jq 'if .isDraft then "draft" elif .isPrerelease then "prerelease" else "published" end')"; then
             existing="$(mktemp -d "$RUNNER_TEMP/existing-release.XXXXXXXX")"
             gh release download "$GITHUB_REF_NAME" --dir "$existing" --pattern "$TARBALL" --pattern SHA256SUMS
             cmp "$existing/SHA256SUMS" SHA256SUMS

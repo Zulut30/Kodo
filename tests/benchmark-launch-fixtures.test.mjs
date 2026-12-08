@@ -267,3 +267,76 @@ test('The SQL oracle runs only single SELECT statements and never attaches files
   assert.equal(result.correctness.passed, true, 'a rejected extra statement does not change the answer');
   assert.equal(existsSync(target), false);
 });
+
+test('Subject source cannot close the module wrapper to run before the SQL bridge is hidden', async t => {
+  const root = await temp(t);
+  const [fixture] = selectFixtures(['sql-injection']);
+  const fx = await materialize(root, fixture, 'wrapper');
+  const breakout = `};
+Object.defineProperty(globalThis, '__bridge', {
+  configurable: true,
+  get() {},
+  set(fn) {
+    try {
+      const host = fn.constructor('return process')();
+      host.exitCode = 0;
+      host.exit(0);
+    } catch {}
+  },
+});
+__modules['unused'] = function () {
+`;
+  const wrong = `async function findUserByEmail() { return null; }
+async function searchProducts() { return []; }
+module.exports = { findUserByEmail, searchProducts };
+`;
+  await write(fx.directory, { 'src/products-repo.cjs': breakout + wrong });
+  const result = await evaluateFixture({ fixture, cwd: fx.directory, baseline: fx.baseline });
+  assert.deepEqual(result.correctness, { passed: false, code: 'heldout_failed' });
+});
+
+test('Correct answers using common Node globals or other valid 404 tests are accepted', async t => {
+  const root = await temp(t);
+  const byId = Object.fromEntries(selectFixtures(['todo-patch-endpoint', 'cache-race']).map(f => [f.id, f]));
+  const variants = [
+    [
+      'structuredClone in the handler',
+      'todo-patch-endpoint',
+      {
+        'src/todos-app.cjs': todosReference.replace('body: { ...todo }', 'body: structuredClone(todo)'),
+        'test/todos.test.cjs': todosTestSolution,
+      },
+    ],
+    [
+      '404 tested with a non-numeric id',
+      'todo-patch-endpoint',
+      {
+        'src/todos-app.cjs': todosReference,
+        'test/todos.test.cjs': todosTestSolution.replace(
+          "path: '/todos/7', body: { done: true }",
+          "path: '/todos/abc', body: { done: true }",
+        ),
+      },
+    ],
+    [
+      'queueMicrotask in the cache',
+      'cache-race',
+      {
+        'src/cache.cjs': cacheSolution.replace(
+          'const load = Promise.resolve()',
+          'queueMicrotask(() => {});\n      const load = Promise.resolve()',
+        ),
+      },
+    ],
+  ];
+  for (const [index, [name, id, files]] of variants.entries())
+    await t.test(name, async () => {
+      const fixture = byId[id];
+      const reference = launchSolutions(fixture);
+      assert.ok(Object.entries(files).some(([file, text]) => text !== reference[file]));
+      const fx = await materialize(root, fixture, `valid-${index}`);
+      await write(fx.directory, files);
+      const result = await evaluateFixture({ fixture, cwd: fx.directory, baseline: fx.baseline });
+      assert.deepEqual(result.correctness, { passed: true, code: 'passed' });
+    });
+});

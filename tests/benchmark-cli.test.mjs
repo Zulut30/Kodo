@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
 import { parseBenchmarkArgs, benchmarkCli } from '../runtime/benchmark-cli.mjs';
+import { buildBenchmarkReport, receiptFixtures } from '../runtime/benchmark.mjs';
 
 test('Benchmark CLI parses selected native client models modes seed and repeats without provider calls', async () => {
   const parsed = parseBenchmarkArgs([
@@ -95,4 +96,18 @@ test('Dedicated CLI entry rejects invalid invocation offline and fixture assets 
       'cache-race',
     ],
   );
+});
+
+test('Receipts written before fixture selection keep reporting the two pilot fixtures', () => {
+  const legacy = { client: 'codex', models: ['m'], mode: 'quick', repeats: 2, seed: 1 };
+  assert.deepEqual(receiptFixtures(legacy), ['button-color', 'filename-extension']);
+  assert.deepEqual(receiptFixtures({ ...legacy, fixtures: ['cache-race'] }), ['cache-race']);
+  const report = buildBenchmarkReport({
+    id: '00000000-0000-0000-0000-000000000000',
+    identity: { options: legacy, engine: {}, clientVersion: null },
+    capabilities: {},
+    trials: [],
+    complete: false,
+  });
+  assert.deepEqual(report.options.fixtures, ['button-color', 'filename-extension']);
 });

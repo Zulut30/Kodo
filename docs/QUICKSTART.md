@@ -15,12 +15,12 @@ Or run it without installing: replace `kodo` with `npx @zulut30/kodo` in every c
 
 ### Verified install from a GitHub release
 
-Each [release](https://github.com/Zulut30/Kodo/releases) carries `zulut30-kodo-<version>.tgz`, a `SHA256SUMS` file and a build provenance attestation.
+Each [release](https://github.com/Zulut30/Kodo/releases) carries `zulut30-kodo-<version>.tgz`, a `SHA256SUMS` file and a build provenance attestation. The commands below fetch the 2.0 release candidate; drop the tag to get the latest stable release instead.
 
 bash (macOS, Linux):
 
 ```bash
-gh release download -R Zulut30/Kodo --pattern 'zulut30-kodo-*.tgz' --pattern SHA256SUMS
+gh release download v2.0.0-rc.1 -R Zulut30/Kodo --pattern 'zulut30-kodo-*.tgz' --pattern SHA256SUMS
 sha256sum --check SHA256SUMS        # macOS: shasum -a 256 --check SHA256SUMS
 gh attestation verify zulut30-kodo-*.tgz -R Zulut30/Kodo
 npm install -g ./zulut30-kodo-*.tgz
@@ -29,7 +29,7 @@ npm install -g ./zulut30-kodo-*.tgz
 PowerShell (Windows):
 
 ```powershell
-gh release download -R Zulut30/Kodo --pattern 'zulut30-kodo-*.tgz' --pattern SHA256SUMS
+gh release download v2.0.0-rc.1 -R Zulut30/Kodo --pattern 'zulut30-kodo-*.tgz' --pattern SHA256SUMS
 $line = (Get-Content -Raw ./SHA256SUMS).Trim()
 if ($line -notmatch '^([0-9a-f]{64})\s+\*?(zulut30-kodo-[0-9A-Za-z.-]+\.tgz)$') { throw 'Unexpected SHA256SUMS' }
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Matches[2]).Hash -ne $Matches[1]) { throw 'Checksum mismatch' }
@@ -95,7 +95,7 @@ kodo audit $run.id
 
 `kodo status` shows the plan, each node, the check results and the review verdict. `kodo audit` lists every command, diff and decision with hashes. If the run stops on a quota limit or a crash, `kodo resume <id>` continues where it left off.
 
-Verified commits stay on a local branch `kodo/<run-id>`; bring them into your branch with `git merge --ff-only kodo/<run-id>`. To get a pull request instead, add `--delivery pr` (this uses your own `gh` login).
+Verified commits stay on a local branch `kodo/<run-id>`; bring them into your branch with `git merge --ff-only kodo/<run-id>`. `--delivery pr` goes further: it pushes, opens a PR, waits for the required checks and squash-merges it, using your own `gh` login. It needs `repository` and `checks` in `kodo.config.json` and branch protection on the target branch, so start without it.
 
 ## 5. Try the demo project
 

@@ -60,30 +60,31 @@ Modes:
 | `standard` | Planner session, scoped tasks, checks, review and repair | Most features and bug fixes |
 | `deep` | Adds external analysis and research when configured | Large or unfamiliar changes |
 
-Without `--mode`, Kodo picks one from the task. Delivery is off by default; `--delivery pr` opens a pull request and `--delivery release` also cuts a release, both through your own `git` and `gh`.
+Without `--mode`, Kodo picks one from the task. Delivery is off by default: verified commits stay on a local `kodo/<run-id>` branch for you to merge. `--delivery pr` is a full delivery pipeline, not a draft PR: it pushes, opens a PR, waits for your required checks and the `kodo/review` status, and then squash-merges. It needs `repository` and `checks` in `kodo.config.json` and branch protection on the target branch; see [delivery and recovery](docs/ru/DELIVERY-RECOVERY.md) (Russian).
 
 ## How it works
 
 1. **Plan.** A planner splits the task into nodes with explicit write scopes and acceptance criteria. In `quick` mode, small tasks are planned locally.
 2. **Execute.** Each node runs in its own worktree. Kodo rejects edits outside the node's scope before integration.
 3. **Verify.** Kodo runs the configured test and build commands and any enabled gates, and records exit codes and logs.
-4. **Review.** A fresh session receives the plan, the diff and the check output, never the implementer's conversation. Its findings trigger bounded repair rounds (at most 5 by default, `repairRounds`).
-5. **Deliver.** Verified commits land on a local `kodo/<run-id>` branch for you to merge. With delivery enabled, Kodo opens a PR or a release instead.
+4. **Review.** A fresh session receives the plan, the diff and the check output, never the implementer's conversation. Its findings trigger bounded repair rounds; the mode caps them (`quick` allows one) and `repairRounds` in the config sets the upper limit.
+5. **Deliver.** Verified commits land on a local `kodo/<run-id>` branch for you to merge. With delivery enabled, Kodo pushes, opens a PR, waits for the required checks and merges it, and can cut a release.
 
 Every step is written to a local SQLite store and an audit log, so a run can be inspected and resumed.
 
 ## Configuration
 
-`kodo init` writes `kodo.config.json`:
+`kodo init` writes `kodo.config.json` with every default spelled out. The keys you usually change:
 
 ```json
 {
-  "client": "claude-code",
-  "executionMode": "quick",
+  "client": "codex",
   "commands": { "test": [{ "command": "npm", "args": ["test"] }], "build": [] },
   "delivery": { "enabled": false }
 }
 ```
+
+`client` is the default for `kodo run` (`--client` overrides it). Add `"executionMode": "quick"` only if you want to fix the mode; without it Kodo chooses per task.
 
 Optional services (Gemini analysis, Jev assessment, research providers) use their own keys from the environment. Kodo works without them; keys never go into Git, prompts or worker logs.
 

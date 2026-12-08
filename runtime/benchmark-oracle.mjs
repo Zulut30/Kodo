@@ -15,6 +15,13 @@ process.on('unhandledRejection', () => { unhandled = true; });
 
 const LOADER = [
   'var console = { log() {}, info() {}, warn() {}, error() {}, debug() {} };',
+  // Pure-ECMAScript stand-ins for common Node globals; no host function enters the context.
+  'var queueMicrotask = fn => { Promise.resolve().then(() => fn()); };',
+  'var structuredClone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));',
+  'var __timers = new Set(), __timerId = 0;',
+  'var setTimeout = (fn, ms, ...args) => { const id = ++__timerId; __timers.add(id); Promise.resolve().then(() => { if (__timers.delete(id)) fn(...args); }); return id; };',
+  'var clearTimeout = id => { __timers.delete(id); };',
+  'var setImmediate = (fn, ...args) => setTimeout(fn, 0, ...args), clearImmediate = clearTimeout;',
   'var __modules = Object.create(null), __cache = Object.create(null);',
   'function __resolve(from, request) {',
   '  if (typeof request !== "string" || !(request.startsWith("./") || request.startsWith("../"))) throw new Error("Module not available: " + request);',
@@ -38,8 +45,12 @@ const LOADER = [
 function sandbox(entries) {
   const context = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
   vm.runInContext(LOADER, context, { timeout: 500 });
-  for (const [name, file] of entries)
-    vm.runInContext('__modules[' + JSON.stringify(name) + '] = function (module, exports, require) {\n' + read(file) + '\n};', context, { timeout: 500, filename: name });
+  // compileFunction parses the subject source as a function body, so it cannot close the
+  // wrapper and run code before the harness is ready; nothing executes until __require.
+  for (const [name, file] of entries) {
+    context.__pending = vm.compileFunction(read(file), ['module', 'exports', 'require'], { parsingContext: context, filename: name });
+    vm.runInContext('__modules[' + JSON.stringify(name) + '] = __pending; delete globalThis.__pending;', context, { timeout: 500 });
+  }
   return { context, run: code => vm.runInContext(code, context, { timeout: 2000 }) };
 }
 // Never await a promise from the subject realm: its then() would receive host-realm
@@ -105,7 +116,7 @@ const checks = {
     const box = sandbox([['src/users-route.cjs', 'subject/src/users-route.cjs'], ['src/users-data.cjs', 'original/src/users-data.cjs']]);
     box.run('var __route = __require("src/users-route.cjs");');
     const call = query => JSON.parse(box.run('(function (query) { const response = { status: 200, calls: 0, body: null };' +
-      ' const res = { status(code) { response.status = code; return res; }, json(value) { response.calls++; response.body = value; return res; } };' +
+      ' const res = { status(code) { response.status = code; return res; }, json(value) { response.calls++; response.body = value; return res; }, send(value) { return res.json(value); }, sendStatus(code) { response.status = code; return res.json(null); }, set() { return res; }, type() { return res; } };' +
       ' __route.listUsers({ method: "GET", path: "/users", params: {}, query }, res); return JSON.stringify(response); })(' + JSON.stringify(query) + ')'));
     const users = (from, to) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => ({ id: from + i, name: 'User ' + (from + i) }));
     const page = (pageNumber, limit, items) => ({ status: 200, calls: 1, body: { page: pageNumber, limit, total: 23, items } });
@@ -298,10 +309,12 @@ const checks = {
 // A meaningful test for the new endpoint passes against the subject's implementation
 // and fails against the original code and against held-out mutants.
 const mutants = [
-  todosReference.replace(
-    "if (!todo) return { status: 404, body: { error: 'not_found' } };",
-    'if (!todo) return { status: 200, body: { id: Number(match[1]), title: String(body?.title ?? ""), done: Boolean(body?.done) } };',
-  ),
+  todosReference
+    .replace('([1-9][0-9]*)', '([^/]+)')
+    .replace(
+      "if (!todo) return { status: 404, body: { error: 'not_found' } };",
+      'if (!todo) return { status: 200, body: { id: Number(match[1]), title: String(body?.title ?? ""), done: Boolean(body?.done) } };',
+    ),
   todosReference.replace("if (!valid) return { status: 400, body: { error: 'invalid_patch' } };", ''),
 ];
 

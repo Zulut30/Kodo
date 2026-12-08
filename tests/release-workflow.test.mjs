@@ -127,6 +127,7 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
         case "$*" in
           *'.assets | length'*) echo "$ASSET_COUNT" ;;
           *'.isDraft or .isPrerelease'*) if grep -qx published state; then echo false; else echo true; fi ;;
+          *'--jq .isDraft') if grep -qx draft state; then echo true; else echo false; fi ;;
           *) cat state ;;
         esac ;;
       download) printf '%s' "$REMOTE_BYTES" > "$5/$TARBALL"; cp SHA256SUMS "$5/SHA256SUMS" ;;
@@ -134,18 +135,24 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
       *) return 1 ;;
     esac
   }`;
-  for (const [remoteBytes, assetCount, expected] of [
-    ['verified', '2', 'published'],
-    ['damaged', '2', 'draft'],
-    ['verified', '3', 'draft'],
+  // A release candidate is a prerelease: a draft is completed, an existing prerelease is kept,
+  // and a stable tag never accepts a prerelease.
+  for (const [tag, initial, remoteBytes, assetCount, expected, ok] of [
+    ['v1.3.0', 'draft', 'verified', '2', 'published', true],
+    ['v1.3.0', 'draft', 'damaged', '2', 'draft', false],
+    ['v1.3.0', 'draft', 'verified', '3', 'draft', false],
+    ['v1.3.0', 'prerelease', 'verified', '2', 'prerelease', false],
+    ['v2.0.0-rc.1', 'draft', 'verified', '2', 'published', true],
+    ['v2.0.0-rc.1', 'draft', 'damaged', '2', 'draft', false],
+    ['v2.0.0-rc.1', 'prerelease', 'verified', '2', 'prerelease', true],
   ]) {
-    writeFileSync(state, 'draft\n');
+    writeFileSync(state, initial + '\n');
     const result = spawnSync(bash, ['--noprofile', '--norc', '-ec', gh + '\n' + step.replace(/^ {10}/gm, '')], {
       cwd: scratch,
       env: {
         ...process.env,
         TARBALL: 'archive.tgz',
-        GITHUB_REF_NAME: 'v1.3.0',
+        GITHUB_REF_NAME: tag,
         RUNNER_TEMP: '.',
         REMOTE_BYTES: remoteBytes,
         ASSET_COUNT: assetCount,
@@ -153,7 +160,7 @@ test('a retry publishes a complete matching draft and retains incomplete or chan
       encoding: 'utf8',
     });
     assert.ifError(result.error);
-    assert.equal(result.status === 0, expected === 'published', result.stderr);
+    assert.equal(result.status === 0, ok, `${tag} ${initial}: ${result.stderr}`);
     assert.equal(readFileSync(state, 'utf8').trim(), expected);
   }
 });

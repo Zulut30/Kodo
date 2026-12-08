@@ -22,6 +22,10 @@ import {
 } from './benchmark-fixtures.mjs';
 
 export const benchmarkMethodology = 'paired-native-engine-heldout-v1';
+// Receipts written before fixture selection existed (such as the 9/24 pilot) have no
+// `fixtures` option; they always ran the two original fixtures.
+const legacyFixtures = Object.freeze(['button-color', 'filename-extension']);
+export const receiptFixtures = options => options.fixtures ?? [...legacyFixtures];
 // Native memory is separate from Engine lessons/cache. Keep the signed-in
 // credential home in place and disable memory PER INVOCATION for both arms.
 // Sources: https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json
@@ -255,7 +259,7 @@ function shuffled(values, seed) {
 function schedule(manifest) {
   const { options } = manifest.identity,
     cells = [];
-  for (const fixture of selectFixtures(options.fixtures))
+  for (const fixture of selectFixtures(receiptFixtures(options)))
     for (const model of options.models.filter(model => manifest.capabilities[model]?.available))
       for (let repeat = 1; repeat <= options.repeats; repeat++) {
         const pairKey = hash({ identity: manifest.identityHash, fixture: fixture.id, model, repeat });
@@ -757,7 +761,10 @@ const median = values => {
   return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
 };
 export function buildBenchmarkReport(manifest) {
-  const options = normalizeBenchmarkOptions(manifest.identity.options);
+  const options = normalizeBenchmarkOptions({
+    ...manifest.identity.options,
+    fixtures: receiptFixtures(manifest.identity.options),
+  });
   const trials = manifest.trials.map(cell => ({
     trialId: cell.trialId,
     pairKey: cell.pairKey,
