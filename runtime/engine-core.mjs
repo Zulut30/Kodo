@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { redact, workerEnvironment } from './security.mjs';
 import { normalizeConcurrency } from './config.mjs';
 import { roleEffort } from './modes.mjs';
+import { harnessRequest, workerGuidance } from './worker-harness.mjs';
 import { buildContextManifest } from './context-manifest.mjs';
 import { execute } from './command.mjs';
 import { git, worktreeHomeFor } from './workspace.mjs';
@@ -731,10 +732,7 @@ try {
           offset = 0;
         try {
           const tools = await this.resolveWorkerTools(request.cwd);
-          const guidance = redact(
-            `${await this.policy(run, stage)}\n${await this.toolContext(run, stage, tools)}\nCoordinator contract: your completion report concerns the assigned scoped deliverable. Run targeted requirement and regression checks for that deliverable. Do not run repository-wide test/build/pack/release suites in a worker sandbox: the coordinator runs those gates after all changes and current main are integrated, in its own execution environment. Record targeted results and independently confirmed unrelated/environment failures separately; never change or skip unrelated tests. Do not mark the overall pipeline published or deployed.\n`,
-            this.secrets,
-          );
+          const { harness, guidance } = await workerGuidance(this, run, stage, request, tools);
           const rendered = renderSessionPrompt(request, this.secrets);
           const knowledge = await this.nativeKnowledge(run, request.cwd, node, identity);
           const references = [...(request.contextMetrics?.references || []), ...knowledge.references];
@@ -790,6 +788,7 @@ try {
           const result = await this.provider.runSession({
             ...nativeRequest,
             ...(effort ? { effort } : {}),
+            ...harnessRequest(harness),
             signal: controller.signal,
             env,
             subscriptionChecks: this.runSubscriptionChecks(run),

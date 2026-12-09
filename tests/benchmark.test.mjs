@@ -127,6 +127,7 @@ const options = output => ({
   repeats: 1,
   seed: 17,
   fixtures: pilotFixtures,
+  conditions: ['plain', 'kodo'],
 });
 
 test('Windows benchmark rejects oversized execution roots before any native subscription probe', () => {
@@ -440,6 +441,8 @@ test('A receipt written before fixture selection still reports its two pilot fix
   // Rebuild the receipt as the pre-selection runner wrote it: no `fixtures` option, and
   // pair keys and trial IDs derived from that identity.
   delete saved.identity.options.fixtures;
+  delete saved.identity.options.conditions;
+  saved.identity.methodology = 'paired-native-engine-heldout-v1';
   saved.identityHash = benchmarkHash(saved.identity);
   for (const cell of saved.trials) {
     const pairKey = benchmarkHash({
@@ -453,10 +456,64 @@ test('A receipt written before fixture selection still reports its two pilot fix
     Object.assign(cell, { pairKey, trialId });
   }
   await writeFile(file, JSON.stringify(saved));
+  const before = await readFile(file, 'utf8');
   const report = await reportBenchmark(output);
+  assert.equal(report.methodology, 'paired-native-engine-heldout-v1');
   assert.deepEqual(report.options.fixtures, ['button-color', 'filename-extension']);
+  assert.deepEqual(report.options.conditions, ['plain', 'kodo']);
   assert.equal(report.trials.length, 4);
+  assert.deepEqual(
+    report.summaries.map(row => row.condition),
+    ['plain', 'kodo'],
+  );
   await assert.rejects(resumeBenchmark(output, deps), /identity/i);
+  assert.equal(await readFile(file, 'utf8'), before, 'a v1 receipt is never rewritten');
+});
+
+test('A v2 series pairs plain, kodo and kodo-minimal and reports token, cache and shell measures', async t => {
+  const root = await temp(t),
+    deps = services(root);
+  const { conditions: _conditions, ...defaults } = options(path.join(root, 'out'));
+  const report = await runBenchmark(defaults, deps);
+  assert.equal(report.complete, true);
+  assert.equal(report.methodology, 'paired-native-engine-heldout-v2');
+  assert.deepEqual(report.options.conditions, ['plain', 'kodo', 'kodo-minimal']);
+  assert.equal(report.trials.length, 6);
+  for (const pair of report.pairs) {
+    assert.deepEqual(Object.keys(pair.conditions), ['plain', 'kodo', 'kodo-minimal']);
+    const commits = new Set(
+      report.trials.filter(item => item.pairKey === pair.pairKey).map(item => item.initialCommit),
+    );
+    assert.equal(commits.size, 1, 'one fixture commit per pair');
+    assert.deepEqual(Object.keys(pair.deltas), [
+      'kodo-minus-plain',
+      'kodo-minimal-minus-plain',
+      'kodo-minimal-minus-kodo',
+    ]);
+    assert.equal(pair.deltas['kodo-minimal-minus-kodo'].totalTokens, 0);
+  }
+  assert.deepEqual(
+    deps.creates.map(create => create.harness ?? 'full').sort(),
+    ['full', 'full', 'minimal', 'minimal'],
+    'kodo-minimal runs the Engine with the minimal harness; kodo keeps the full one',
+  );
+  for (const row of report.summaries) {
+    assert.equal(row.completed, 2);
+    assert.equal(row.medianTotalTokens, 12);
+    assert.equal(row.p90TotalTokens, 12);
+    assert.equal(row.cacheHitRate, 0.4, 'Codex cached input over input');
+    assert.equal(row.medianToolSteps, 2);
+    assert.equal(row.commandsPerShellCall, null, 'unknown shell batching stays null, never 0');
+    assert.equal(row.tokensPerPassed, row.passed ? 24 / row.passed : null);
+  }
+  const plainOnly = await runBenchmark(
+    { ...defaults, output: path.join(root, 'subset'), conditions: 'kodo-minimal,plain' },
+    services(root),
+  );
+  assert.deepEqual(plainOnly.options.conditions, ['plain', 'kodo-minimal'], 'canonical order');
+  assert.deepEqual(plainOnly.pairedDeltas, [], 'the v1 plain/kodo deltas need a kodo cell');
+  assert.deepEqual(Object.keys(plainOnly.pairs[0].deltas), ['kodo-minimal-minus-plain']);
+  assert.throws(() => normalizeBenchmarkOptions({ ...defaults, conditions: ['kodo', 'kodo'] }), /conditions/);
 });
 
 test('Resume rejects changed methodology identity and seeded order is reproducible', async t => {

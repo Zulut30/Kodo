@@ -95,6 +95,37 @@ function toolSteps(client, events) {
 }
 
 /**
+ * Shell tool calls and the commands inside them, as far as the stream shows complete calls:
+ * Codex `command_execution` items and Claude Code `Bash` tool-use blocks. Commands are counted by
+ * shell separators (`&&`, `||`, `;`, `|`, newlines), a heuristic for how much one call batches.
+ * @param {string} client
+ * @param {any[]} events
+ * @returns {{ shellCalls: number | null, shellCommands: number | null }}
+ */
+export function shellCommandStats(client, events) {
+  if (!Array.isArray(events) || !['codex', 'claude-code'].includes(client))
+    return { shellCalls: null, shellCommands: null };
+  const commands = new Map();
+  for (const event of events) {
+    if (!object(event)) continue;
+    if (client === 'codex') {
+      if (
+        event.type === 'item.completed' &&
+        event.item?.type === 'command_execution' &&
+        typeof event.item.command === 'string'
+      )
+        commands.set(event.item.id ?? `item-${commands.size}`, event.item.command);
+    } else if (event.type === 'assistant' && Array.isArray(event.message?.content))
+      for (const block of event.message.content)
+        if (block?.type === 'tool_use' && block.name === 'Bash' && typeof block.input?.command === 'string')
+          commands.set(block.id ?? `block-${commands.size}`, block.input.command);
+  }
+  let total = 0;
+  for (const command of commands.values()) total += 1 + (command.trim().match(/&&|\|\||;|\||\n/g)?.length ?? 0);
+  return { shellCalls: commands.size, shellCommands: total };
+}
+
+/**
  * `firstEventMs` is the time from the start of the session to the first client event (null without
  * one); `startupRetries` counts restarts of a client that sent no event (null when unknown).
  * @param {string} client
@@ -116,6 +147,7 @@ export function sessionMetrics(client, events, { durationMs, usage, firstEventMs
     firstEventMs: duration(firstEventMs),
     startupRetries: count(startupRetries),
     toolSteps: toolSteps(client, events),
+    ...shellCommandStats(client, events),
     promptBytes: null,
     contextOriginalBytes: null,
     contextSentBytes: null,
@@ -146,6 +178,16 @@ export function aggregateMetrics(receipts = []) {
     metrics.map(value => value?.toolSteps),
     completeness,
     'toolSteps',
+  );
+  const shell = Object.fromEntries(
+    ['shellCalls', 'shellCommands'].map(key => [
+      key,
+      aggregate(
+        metrics.map(value => value?.[key]),
+        completeness,
+        key,
+      ),
+    ]),
   );
   // Local UTF-8 payload measurements are independent of native token/cache
   // usage. Missing historical measurements must remain unknown, never zero.
@@ -179,6 +221,7 @@ export function aggregateMetrics(receipts = []) {
     sessions: metrics.length,
     durationMs,
     toolSteps: steps,
+    ...shell,
     ...byteMetrics,
     nativeRequestCount: null,
     usage,

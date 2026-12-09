@@ -30,6 +30,10 @@ export function normalizeBudgets(value) {
   }
   return value;
 }
+/** Worker harness profiles. Absent means `full`, the established prompt and tool set. */
+export const harnessProfiles = Object.freeze(['full', 'minimal']);
+/** The effective worker harness of a configuration or a saved run config. */
+export const harnessOf = config => config?.harness ?? 'full';
 export const defaults = {
   schemaVersion: 1,
   repository: null,
@@ -151,6 +155,10 @@ export function normalizeConfig(file, overrides = {}) {
     !Array.isArray(config.checks)
   )
     throw new Error('Некорректная конфигурация Kodo');
+  // Optional: absent means the full worker harness.
+  const harness = /** @type {any} */ (config).harness;
+  if (harness !== undefined && !harnessProfiles.includes(harness))
+    throw new Error('Некорректная конфигурация Kodo: harness must be "full" or "minimal"');
   // Optional: absent means the legacy in-run dispatcher.
   const scheduler = /** @type {any} */ (config).scheduler;
   if (scheduler !== undefined && !['legacy', 'durable'].includes(scheduler))

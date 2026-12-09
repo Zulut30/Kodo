@@ -6,7 +6,7 @@ export function parseBenchmarkArgs(argv) {
   const [command, ...args] = argv;
   if (!['run', 'resume', 'report'].includes(command))
     throw new TypeError(
-      'Usage: kodo benchmark run --models MODEL,... [--client codex|claude-code] [--mode quick|standard|deep] [--repeats N] [--seed N] [--fixtures ID,...] [--output ABSOLUTE_DIR] [--json]; resume|report PATH [--json]',
+      'Usage: kodo benchmark run --models MODEL,... [--client codex|claude-code] [--mode quick|standard|deep] [--repeats N] [--seed N] [--fixtures ID,...] [--conditions plain,kodo,kodo-minimal] [--output ABSOLUTE_DIR] [--json]; resume|report PATH [--json]',
     );
   const flags = new Set(),
     values = {},
@@ -25,7 +25,7 @@ export function parseBenchmarkArgs(argv) {
     }
     if (
       command !== 'run' ||
-      !['--models', '--client', '--mode', '--repeats', '--seed', '--fixtures', '--output'].includes(arg)
+      !['--models', '--client', '--mode', '--repeats', '--seed', '--fixtures', '--conditions', '--output'].includes(arg)
     )
       throw new TypeError(`Unknown benchmark option ${arg}`);
     const value = args[++i];
@@ -53,7 +53,7 @@ export function formatBenchmarkReport(report) {
   if (report.output) lines.push(`Receipt directory: ${report.output}`);
   for (const row of report.summaries || [])
     lines.push(
-      `${row.model} ${row.condition}: ${row.passed}/${row.completed} passed; ${row.failed} failed; ${row.pending} pending; median passing wall ms ${row.medianPassingWallMs ?? 'unknown'}`,
+      `${row.model} ${row.condition}: ${row.passed}/${row.completed} passed; ${row.failed} failed; ${row.pending} pending; median passing wall ms ${row.medianPassingWallMs ?? 'unknown'}; tokens median ${row.medianTotalTokens ?? 'unknown'}, p90 ${row.p90TotalTokens ?? 'unknown'}, per passed task ${row.tokensPerPassed === null || row.tokensPerPassed === undefined ? 'unknown' : Math.round(row.tokensPerPassed)}; cache hit ${row.cacheHitRate === null || row.cacheHitRate === undefined ? 'unknown' : `${Math.round(row.cacheHitRate * 100)}%`}; commands per shell call ${row.commandsPerShellCall === null || row.commandsPerShellCall === undefined ? 'unknown' : row.commandsPerShellCall.toFixed(2)}`,
     );
   if (report.pause) lines.push(`Paused: ${report.pause.code}; run benchmark resume PATH explicitly.`);
   for (const row of report.excludedModels || []) lines.push(`Excluded ${row.model}: ${row.code}`);

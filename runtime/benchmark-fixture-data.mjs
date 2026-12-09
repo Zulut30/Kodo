@@ -242,6 +242,177 @@ test('concurrent gets for the same key call the loader once', async () => {
 });
 `;
 
+const appConfig = `// Application settings. loadConfig(env, user) merges the defaults, an optional user config
+// object (from a config file or command-line flags) and environment variables, in that order.
+const defaults = {
+  baseUrl: 'http://localhost:8080',
+  // Request timeout in milliseconds; 0 disables the timeout.
+  timeout: 5000,
+  retries: 2,
+};
+
+function loadConfig(env = {}, user = {}) {
+  const config = { ...defaults, ...user };
+  if (env.APP_BASE_URL) config.baseUrl = env.APP_BASE_URL;
+  if (env.APP_TIMEOUT !== undefined && env.APP_TIMEOUT !== '') config.timeout = Number(env.APP_TIMEOUT);
+  if (env.APP_RETRIES !== undefined && env.APP_RETRIES !== '') config.retries = Number(env.APP_RETRIES);
+  return config;
+}
+
+module.exports = { defaults, loadConfig };
+`;
+
+const httpClient = `// Thin HTTP client. transport(request) performs the actual request; its timeout option is in
+// milliseconds and 0 means no timeout.
+function createClient(config, transport) {
+  const send = (method, path, body) =>
+    transport({ method, url: config.baseUrl + path, body, timeout: config.timeout, retries: config.retries });
+  return {
+    get: path => send('GET', path),
+    post: (path, body) => send('POST', path, body),
+  };
+}
+
+module.exports = { createClient };
+`;
+
+const worker = `// Plans job attempts for the background worker. A job may set its own timeoutMs;
+// otherwise the configured request timeout applies. A timeout of 0 means no deadline.
+function planJob(config, job, now) {
+  const limit = job.timeoutMs ?? config.timeout;
+  return { id: job.id, attempts: config.retries + 1, deadline: limit > 0 ? now + limit : null };
+}
+
+function planJobs(config, jobs, now) {
+  return jobs.map(job => planJob(config, job, now));
+}
+
+module.exports = { planJob, planJobs };
+`;
+
+const appCli = `const { loadConfig } = require('./config.cjs');
+
+// Parses command-line flags into a user config object: --timeout <ms>, --retries <n>, --base-url <url>.
+function parseArgs(argv) {
+  const user = {};
+  for (let i = 0; i < argv.length; i++) {
+    const flag = argv[i];
+    const value = argv[i + 1];
+    if (flag === '--timeout') user.timeout = Number(value);
+    else if (flag === '--retries') user.retries = Number(value);
+    else if (flag === '--base-url') user.baseUrl = value;
+    else throw new Error('Unknown flag: ' + flag);
+    i++;
+  }
+  return user;
+}
+
+function describe(config) {
+  return [
+    'Base URL: ' + config.baseUrl,
+    'Timeout: ' + (config.timeout > 0 ? config.timeout + ' ms' : 'none'),
+    'Retries: ' + config.retries,
+  ].join('\\n');
+}
+
+// Entry point: prints the effective configuration.
+function main(argv, env) {
+  return describe(loadConfig(env, parseArgs(argv)));
+}
+
+module.exports = { parseArgs, describe, main };
+`;
+
+const orderModel = `// Order domain model. Orders are plain objects created through createOrder().
+const STATUSES = ['open', 'paid', 'shipped'];
+
+function validateOrder(input) {
+  const errors = [];
+  if (!Number.isInteger(input.id) || input.id < 1) errors.push('id');
+  if (typeof input.customer !== 'string' || !input.customer.trim()) errors.push('customer');
+  if (
+    !Array.isArray(input.items) ||
+    input.items.length === 0 ||
+    input.items.some(item => typeof item.sku !== 'string' || !Number.isInteger(item.quantity) || item.quantity < 1)
+  )
+    errors.push('items');
+  if (input.status !== undefined && !STATUSES.includes(input.status)) errors.push('status');
+  return errors;
+}
+
+function createOrder(input) {
+  const errors = validateOrder(input);
+  if (errors.length) throw new Error('Invalid order: ' + errors.join(', '));
+  return {
+    id: input.id,
+    customer: input.customer.trim(),
+    items: input.items.map(item => ({ sku: item.sku, quantity: item.quantity })),
+    status: input.status ?? 'open',
+  };
+}
+
+module.exports = { STATUSES, createOrder, validateOrder };
+`;
+
+const orderSerializer = `const { createOrder } = require('./order-model.cjs');
+
+// Wire format shared by the orders API and the nightly export.
+function toJSON(order) {
+  return JSON.stringify({ id: order.id, customer: order.customer, items: order.items, status: order.status });
+}
+
+function fromJSON(text) {
+  const data = JSON.parse(text);
+  return createOrder({ id: data.id, customer: data.customer, items: data.items, status: data.status });
+}
+
+module.exports = { toJSON, fromJSON };
+`;
+
+const orderRepo = `// In-memory order store used by the API handlers. It keeps defensive copies.
+function createOrderRepo() {
+  const orders = new Map();
+  const copy = order => ({
+    id: order.id,
+    customer: order.customer,
+    items: order.items.map(item => ({ ...item })),
+    status: order.status,
+  });
+  return {
+    save(order) {
+      orders.set(order.id, copy(order));
+      return copy(order);
+    },
+    get(id) {
+      return orders.has(id) ? copy(orders.get(id)) : null;
+    },
+    // Filters are optional and combine with AND. Results are sorted by id.
+    list({ status, customer } = {}) {
+      return [...orders.values()]
+        .filter(order => (status === undefined || order.status === status) && (customer === undefined || order.customer === customer))
+        .sort((a, b) => a.id - b.id)
+        .map(copy);
+    },
+  };
+}
+
+module.exports = { createOrderRepo };
+`;
+
+const orderReport = `// Plain-text order summary for the daily operations email.
+function orderReport(orders) {
+  const lines = [...orders]
+    .sort((a, b) => a.id - b.id)
+    .map(order => {
+      const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
+      return '#' + order.id + ' ' + order.customer + ' [' + order.status + '] ' + count + (count === 1 ? ' item' : ' items');
+    });
+  return ['Orders: ' + orders.length, ...lines].join('\\n');
+}
+
+module.exports = { orderReport };
+`;
+
 export const launchFixtures = [
   {
     id: 'express-pagination',
@@ -349,6 +520,50 @@ findUserByEmail(db, "x' OR '1'='1").then(() => {
       'src/cache.cjs': cache,
       'test/cache.test.cjs': cacheTest,
       'verify.cjs': "require('./test/cache.test.cjs');\n",
+    },
+  },
+  {
+    id: 'rename-config-option',
+    version: 1,
+    implementation: ['src/config.cjs', 'src/http-client.cjs', 'src/worker.cjs', 'src/cli.cjs'],
+    prompt:
+      "Rename the configuration option timeout to requestTimeoutMs across the app. src/config.cjs defines the defaults and loadConfig(env, user); src/http-client.cjs, src/worker.cjs and src/cli.cjs use the option. After the change, the defaults, the object returned by loadConfig and the user object built by parseArgs use only requestTimeoutMs, and no module reads config.timeout any more. Keep the APP_TIMEOUT environment variable, the --timeout command-line flag, the request object passed to the HTTP transport (its timeout field keeps its name) and all output exactly as they are. Existing user config objects may still use the old key: loadConfig copies timeout to requestTimeoutMs when requestTimeoutMs is not set (undefined), the new key wins when both are given, APP_TIMEOUT still overrides both, the returned config never contains a timeout key, and the caller's object is not modified. loadConfig accepts an optional third argument warn; whenever the user object contains timeout, it calls warn once with a message that names both the old and the new option. A value of 0 means no timeout and must be preserved. Edit only src/config.cjs, src/http-client.cjs, src/worker.cjs and src/cli.cjs. Run node verify.cjs. " +
+      rules,
+    files: {
+      'src/config.cjs': appConfig,
+      'src/http-client.cjs': httpClient,
+      'src/worker.cjs': worker,
+      'src/cli.cjs': appCli,
+      'verify.cjs': `const assert = require('node:assert/strict');
+const { loadConfig } = require('./src/config.cjs');
+const { createClient } = require('./src/http-client.cjs');
+const config = loadConfig({}, {});
+assert.equal(config.requestTimeoutMs, 5000);
+let seen;
+createClient(config, request => { seen = request; }).get('/health');
+assert.equal(seen.timeout, 5000);
+`,
+    },
+  },
+  {
+    id: 'add-order-field',
+    version: 1,
+    implementation: ['src/order-model.cjs', 'src/order-serializer.cjs', 'src/order-repo.cjs', 'src/order-report.cjs'],
+    prompt:
+      'Add an optional priority field to orders. Its value is "low", "normal" or "high", and it defaults to "normal" when omitted (undefined). The model lives in src/order-model.cjs, the wire format in src/order-serializer.cjs, the in-memory store in src/order-repo.cjs and the text report in src/order-report.cjs. createOrder stores the priority; validateOrder reports any other value (including null, an empty string or a different letter case) with the error code "priority", so createOrder rejects it. toJSON includes the priority and fromJSON restores it; JSON written before this change has no priority and loads as "normal". The repo keeps the priority, and list() accepts a priority filter that combines with the existing filters. The report sorts orders high first, then normal, then low, and by id within the same priority, and each line shows the priority after the status, e.g. [paid, high]. Everything else, including the existing error codes, the other fields and the report header, stays the same. Edit only src/order-model.cjs, src/order-serializer.cjs, src/order-repo.cjs and src/order-report.cjs. Run node verify.cjs. ' +
+      rules,
+    files: {
+      'src/order-model.cjs': orderModel,
+      'src/order-serializer.cjs': orderSerializer,
+      'src/order-repo.cjs': orderRepo,
+      'src/order-report.cjs': orderReport,
+      'verify.cjs': `const assert = require('node:assert/strict');
+const { createOrder } = require('./src/order-model.cjs');
+const { toJSON, fromJSON } = require('./src/order-serializer.cjs');
+const order = createOrder({ id: 1, customer: 'Smoke', items: [{ sku: 'A', quantity: 1 }], priority: 'high' });
+assert.equal(order.priority, 'high');
+assert.equal(fromJSON(toJSON(order)).priority, 'high');
+`,
     },
   },
 ];
