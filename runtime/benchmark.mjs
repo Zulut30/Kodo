@@ -20,8 +20,18 @@ import {
   evaluateFixture,
   expectedFixtureSnapshot,
 } from './benchmark-fixtures.mjs';
+import {
+  normalizeConditions,
+  receiptConditions,
+  conditionSummaries,
+  pairedDeltas,
+  pairSummaries,
+} from './benchmark-report.mjs';
 
-export const benchmarkMethodology = 'paired-native-engine-heldout-v1';
+// v2 adds selectable conditions (`kodo-minimal`) and token, cache and shell measures. v1 receipts
+// stay readable by `report`; `resume` refuses them because their identity differs.
+export const benchmarkMethodology = 'paired-native-engine-heldout-v2';
+export const benchmarkMethodologyV1 = 'paired-native-engine-heldout-v1';
 // Receipts written before fixture selection existed (such as the 9/24 pilot) have no
 // `fixtures` option; they always ran the two original fixtures.
 const legacyFixtures = Object.freeze(['button-color', 'filename-extension']);
@@ -125,7 +135,8 @@ export function normalizeBenchmarkOptions(options = {}, { platform = process.pla
       'Windows benchmark requires a short execution root (at most 80 characters), such as D:/KodoBench/pilot. Deep process working directories are not supported by the Windows runtime.',
     );
   const fixtures = selectFixtures(options.fixtures).map(fixture => fixture.id);
-  return { client, models: [...models], mode, repeats, seed, fixtures };
+  const conditions = normalizeConditions(options.conditions);
+  return { client, models: [...models], mode, repeats, seed, fixtures, conditions };
 }
 
 async function metadata() {
@@ -136,6 +147,8 @@ async function metadata() {
     'runtime/benchmark-fixtures.mjs',
     'runtime/benchmark-fixture-data.mjs',
     'runtime/benchmark-oracle.mjs',
+    'runtime/benchmark-report.mjs',
+    'runtime/worker-harness.mjs',
     'runtime/engine.mjs',
     'runtime/engine-core.mjs',
     'runtime/engine-run-preparation.mjs',
@@ -264,7 +277,7 @@ function schedule(manifest) {
     for (const model of options.models.filter(model => manifest.capabilities[model]?.available))
       for (let repeat = 1; repeat <= options.repeats; repeat++) {
         const pairKey = hash({ identity: manifest.identityHash, fixture: fixture.id, model, repeat });
-        for (const condition of ['plain', 'kodo'])
+        for (const condition of receiptConditions(options))
           cells.push({
             trialId: hash({ benchmark: manifest.id, pairKey, condition }).slice(0, 32),
             pairKey,
@@ -527,6 +540,7 @@ async function runKodoTrialCell(cell, fixture, home, project, wrapped, context, 
         mode: options.mode,
         providers: 'current',
         delivery: 'none',
+        ...(cell.condition === 'kodo-minimal' ? { harness: 'minimal' } : {}),
       });
       // Engine.create ordinarily honors KODO_WORKTREE_HOME. Benchmarks must
       // keep ALL of their worktrees inside this trial even on a desktop host
@@ -755,16 +769,11 @@ export async function reportBenchmark(location) {
 export const resume = resumeBenchmark;
 export const report = reportBenchmark;
 
-const median = values => {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b),
-    i = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
-};
 export function buildBenchmarkReport(manifest) {
   const options = normalizeBenchmarkOptions({
     ...manifest.identity.options,
     fixtures: receiptFixtures(manifest.identity.options),
+    conditions: receiptConditions(manifest.identity.options),
   });
   const trials = manifest.trials.map(cell => ({
     trialId: cell.trialId,
@@ -812,7 +821,7 @@ export function buildBenchmarkReport(manifest) {
     metrics: {
       ...aggregateMetrics(cell.sessions),
       coordinatorLogicalCalls:
-        cell.condition === 'kodo'
+        cell.condition !== 'plain'
           ? Object.fromEntries(
               ['assessment', 'analysis', 'research', 'routing', 'discovery'].map(key => [
                 key,
@@ -820,60 +829,17 @@ export function buildBenchmarkReport(manifest) {
               ]),
             )
           : null,
-      researchRequests: cell.condition === 'kodo' ? (cell.researchRequests ?? null) : null,
+      researchRequests: cell.condition !== 'plain' ? (cell.researchRequests ?? null) : null,
     },
   }));
-  const summaries = [];
-  for (const model of options.models)
-    for (const condition of ['plain', 'kodo']) {
-      const selected = trials.filter(item => item.model === model && item.condition === condition);
-      if (!selected.length) continue;
-      const completed = selected.filter(item => item.status === 'completed'),
-        passed = completed.filter(item => item.passed);
-      summaries.push({
-        model,
-        condition,
-        total: selected.length,
-        completed: completed.length,
-        passed: passed.length,
-        failed: completed.length - passed.length,
-        pending: selected.length - completed.length,
-        passRate: completed.length ? passed.length / completed.length : null,
-        knownWallCount: completed.filter(item => item.wallMs !== null).length,
-        medianWallMs: median(completed.map(item => item.wallMs).filter(value => value !== null)),
-        medianPassingWallMs: median(passed.map(item => item.wallMs).filter(value => value !== null)),
-      });
-    }
-  const pairedDeltas = [];
-  for (const plain of trials.filter(item => item.condition === 'plain')) {
-    const kodo = trials.find(item => item.condition === 'kodo' && item.pairKey === plain.pairKey);
-    const ready = plain.status === 'completed' && kodo?.status === 'completed';
-    const delta = key =>
-      ready && plain.metrics[key] !== null && kodo.metrics[key] !== null
-        ? kodo.metrics[key] - plain.metrics[key]
-        : null;
-    pairedDeltas.push({
-      pairKey: plain.pairKey,
-      fixture: plain.fixture,
-      model: plain.model,
-      repeat: plain.repeat,
-      complete: ready,
-      plainPassed: plain.passed,
-      kodoPassed: kodo?.passed ?? null,
-      kodoMinusPlainWallMs: ready && kodo.wallMs !== null && plain.wallMs !== null ? kodo.wallMs - plain.wallMs : null,
-      kodoMinusPlainToolSteps: delta('toolSteps'),
-      kodoMinusPlainTotalTokens:
-        ready && plain.metrics.usage.totalTokens !== null && kodo.metrics.usage.totalTokens !== null
-          ? kodo.metrics.usage.totalTokens - plain.metrics.usage.totalTokens
-          : null,
-    });
-  }
+  const summaries = conditionSummaries(trials, options, options.conditions);
+  const pairs = pairSummaries(trials, options.client, options.conditions);
   return {
     schemaVersion: 1,
     benchmarkId: manifest.id,
     identityHash: manifest.identityHash,
     complete: manifest.complete,
-    methodology: benchmarkMethodology,
+    methodology: manifest.identity.methodology,
     options,
     engine: manifest.identity.engine,
     clientVersion: manifest.identity.clientVersion,
@@ -884,7 +850,8 @@ export function buildBenchmarkReport(manifest) {
     probeMetrics: aggregateMetrics(manifest.probeMetrics),
     trials,
     summaries,
-    pairedDeltas,
+    pairedDeltas: pairedDeltas(trials),
+    pairs,
     limits: [
       'Kodo adds its pinned default skills, orchestration, mandatory checks and independent review to the same task prompt, source and native tool permissions.',
       'Serial paired trials use separate repos, sessions, state, knowledge and cache; subscription account and native client installation remain shared. Backend caching cannot be reset.',

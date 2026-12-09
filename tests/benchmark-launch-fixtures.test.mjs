@@ -14,6 +14,7 @@ import {
 } from '../runtime/benchmark-fixtures.mjs';
 import {
   cacheSolution,
+  configSolution,
   launchSolutions,
   productsRepoSolution,
   saveButtonSolution,
@@ -29,6 +30,8 @@ const launchIds = [
   'money-format-refactor',
   'sql-injection',
   'cache-race',
+  'rename-config-option',
+  'add-order-field',
 ];
 
 async function temp(t) {
@@ -101,6 +104,9 @@ test('Held-out oracles reject smoke-passing launch answers that miss a requireme
   const root = await temp(t);
   const byId = Object.fromEntries(selectFixtures(launchIds).map(fixture => [fixture.id, fixture]));
   const cart = launchSolutions(byId['money-format-refactor']);
+  const renamed = launchSolutions(byId['rename-config-option']);
+  const orders = launchSolutions(byId['add-order-field']);
+  const ordersOriginal = byId['add-order-field'].files;
   const regressions = [
     [
       'pagination without validation',
@@ -219,6 +225,62 @@ test('Held-out oracles reject smoke-passing launch answers that miss a requireme
         'src/cache.cjs': cacheSolution.replace(
           'if (loading.get(key) === load) {\n              loading.delete(key);\n              values.set(key, value);\n            }',
           'if (loading.get(key) === load) loading.delete(key);\n            values.set(key, value);',
+        ),
+      },
+    ],
+    [
+      'rename skips the worker and the CLI',
+      'rename-config-option',
+      {
+        ...renamed,
+        'src/worker.cjs': byId['rename-config-option'].files['src/worker.cjs'],
+        'src/cli.cjs': byId['rename-config-option'].files['src/cli.cjs'],
+      },
+    ],
+    [
+      'deprecated key falls back on a zero timeout',
+      'rename-config-option',
+      {
+        ...renamed,
+        'src/config.cjs': configSolution.replace(
+          'rest.requestTimeoutMs ?? timeout',
+          'rest.requestTimeoutMs || timeout',
+        ),
+      },
+    ],
+    [
+      'old key left in the loaded config',
+      'rename-config-option',
+      { ...renamed, 'src/config.cjs': configSolution.replace('{ ...defaults, ...rest }', '{ ...defaults, ...user }') },
+    ],
+    [
+      'priority stops at the serializer',
+      'add-order-field',
+      {
+        ...orders,
+        'src/order-repo.cjs': ordersOriginal['src/order-repo.cjs'],
+        'src/order-report.cjs': ordersOriginal['src/order-report.cjs'],
+      },
+    ],
+    [
+      'report sorts priorities alphabetically',
+      'add-order-field',
+      {
+        ...orders,
+        'src/order-report.cjs': orders['src/order-report.cjs'].replace(
+          'RANK[a.priority] - RANK[b.priority]',
+          'a.priority.localeCompare(b.priority)',
+        ),
+      },
+    ],
+    [
+      'falsy priorities accepted',
+      'add-order-field',
+      {
+        ...orders,
+        'src/order-model.cjs': orders['src/order-model.cjs'].replace(
+          'input.priority !== undefined && !PRIORITIES',
+          'input.priority && !PRIORITIES',
         ),
       },
     ],

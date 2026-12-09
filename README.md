@@ -18,7 +18,7 @@ task → plan with explicit write scopes → isolated git worktree → your test
 
 ## Does it help? Benchmark
 
-The [benchmark](docs/BENCHMARK.md) compares Kodo with the plain client on the same eight small, realistic tasks: an Express pagination bug, a new endpoint with tests, a React component change that must not break other states, a three-file refactor, a SQL injection, a race in an async cache, and two micro-tasks. Both arms get the same prompt, repository and model. A hidden oracle the model never sees scores correctness, and a scope check fails any answer that touches files outside the task.
+The [benchmark](docs/BENCHMARK.md) compares Kodo with the plain client on the same ten small, realistic tasks: an Express pagination bug, a new endpoint with tests, a React component change that must not break other states, three multi-file refactors, a SQL injection, a race in an async cache, and two micro-tasks. Both arms get the same prompt, repository and model. A hidden oracle the model never sees scores correctness, and a scope check fails any answer that touches files outside the task.
 
 <!-- BENCHMARK:START -->
 Results are published here once the 2.0 benchmark series completes. Until then, no number in this README is a claim.

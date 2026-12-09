@@ -29,7 +29,7 @@ test('Benchmark CLI parses selected native client models modes seed and repeats 
   assert.equal(parsed.options.mode, 'deep');
   assert.equal(parsed.options.seed, 42);
   assert.equal(parsed.options.repeats, 2);
-  assert.equal(parsed.options.fixtures.length, 8, 'the launch matrix runs every fixture by default');
+  assert.equal(parsed.options.fixtures.length, 10, 'the launch matrix runs every fixture by default');
   assert.deepEqual(
     parseBenchmarkArgs(['run', '--models', 'm', '--fixtures', 'sql-injection,cache-race']).options.fixtures,
     ['sql-injection', 'cache-race'],
@@ -94,6 +94,8 @@ test('Dedicated CLI entry rejects invalid invocation offline and fixture assets 
       'money-format-refactor',
       'sql-injection',
       'cache-race',
+      'rename-config-option',
+      'add-order-field',
     ],
   );
 });

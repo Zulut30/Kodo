@@ -57,6 +57,7 @@ const liveProbeSchema = {
  * @property {string} [sessionId] Resume this native session.
  * @property {boolean} [readOnly]
  * @property {'low' | 'medium' | 'high'} [effort] native reasoning effort; omitted keeps the client setting
+ * @property {'full' | 'minimal'} [harness] worker tool profile; minimal gives Claude Code only Bash and Read
  * @property {AbortSignal} [signal]
  * @property {(event: any) => void} [onEvent]
  * @property {NodeJS.ProcessEnv} [env]
@@ -321,7 +322,19 @@ export function providerSchema(schema) {
   return normalize(schema);
 }
 
-export function sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly = false, effort }) {
+export function sessionInvocation({
+  client,
+  model,
+  cwd,
+  schemaPath,
+  schema,
+  sessionId,
+  readOnly = false,
+  effort,
+  harness = 'full',
+}) {
+  if (!['full', 'minimal'].includes(harness))
+    throw new ProviderError('Некорректный профиль обвязки сессии', 'invalid_output');
   if (effort !== undefined && !['low', 'medium', 'high'].includes(effort))
     throw new ProviderError('Некорректный уровень усилий сессии', 'invalid_output');
   if (readOnly && sessionId && client === 'codex')
@@ -373,7 +386,8 @@ export function sessionInvocation({ client, model, cwd, schemaPath, schema, sess
       '--mcp-config',
       '{"mcpServers":{}}',
       '--tools',
-      readOnly ? 'Read,Glob,Grep' : 'Read,Glob,Grep,Edit,Write,Bash',
+      // The minimal harness keeps a shell and Read (for images); the reviewer stays read-only.
+      readOnly ? 'Read,Glob,Grep' : harness === 'minimal' ? 'Bash,Read' : 'Read,Glob,Grep,Edit,Write,Bash',
     ];
     if (model) args.push('--model', model);
     if (effort) args.push('--effort', effort);
@@ -540,6 +554,7 @@ export async function runSession(
     sessionId,
     readOnly = false,
     effort,
+    harness,
     signal,
     onEvent,
     env,
@@ -568,7 +583,7 @@ export async function runSession(
     let invocation, result;
     for (;;) {
       // A restart is a fresh invocation: a new Claude session id, the same resumed Codex thread.
-      invocation = sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly, effort });
+      invocation = sessionInvocation({ client, model, cwd, schemaPath, schema, sessionId, readOnly, effort, harness });
       if (client === 'codex') invocation.args.splice(invocation.args.indexOf('exec'), 0, ...isolation);
       const current = invocation;
       try {

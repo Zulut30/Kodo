@@ -301,6 +301,88 @@ const checks = {
       afterDeleteCalls: 2, afterDelete: 'new'
     });
   },
+  'rename-config-option'() {
+    const names = ['config', 'http-client', 'worker', 'cli'];
+    for (const name of names.slice(1)) {
+      const source = read('subject/src/' + name + '.cjs').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+      assert.ok(!/\.timeout\b|\[\s*['"]timeout['"]\s*\]/.test(source), name + ' still reads the old option');
+    }
+    const box = sandbox([
+      ...names.map(name => ['src/' + name + '.cjs', 'subject/src/' + name + '.cjs']),
+      ...names.map(name => ['orig/' + name + '.cjs', 'original/src/' + name + '.cjs'])
+    ]);
+    const out = JSON.parse(box.run('(function () { const S = name => __require("src/" + name + ".cjs"), O = name => __require("orig/" + name + ".cjs"); const out = {};' +
+      ' const cases = [[{}, undefined], [{}, {}], [{ APP_TIMEOUT: "1500" }, {}], [{}, { timeout: 4321 }], [{}, { requestTimeoutMs: 2500, timeout: 9000 }],' +
+      '  [{ APP_TIMEOUT: "700" }, { timeout: 4321 }], [{ APP_TIMEOUT: "700" }, { requestTimeoutMs: 2500 }], [{}, { requestTimeoutMs: 0, timeout: 9000 }], [{}, { timeout: 0 }],' +
+      '  [{ APP_TIMEOUT: "0" }, { requestTimeoutMs: 2500 }], [{ APP_RETRIES: "4", APP_BASE_URL: "https://api.example.test" }, { retries: 1 }], [{}, { retries: 5 }]];' +
+      ' out.load = cases.map(([env, user]) => { const before = JSON.stringify(user === undefined ? null : user); const messages = [];' +
+      '  const config = user === undefined ? S("config").loadConfig(env) : S("config").loadConfig(env, user, message => { messages.push(String(message)); });' +
+      '  return { config, keys: Object.keys(config).sort(), count: messages.length, named: messages.every(text => text.includes("requestTimeoutMs") && text.split("requestTimeoutMs").join("").includes("timeout")), intact: JSON.stringify(user === undefined ? null : user) === before }; });' +
+      ' out.silent = S("config").loadConfig({}, { timeout: 1234 }).requestTimeoutMs; out.defaults = S("config").defaults; out.defaultKeys = Object.keys(out.defaults).sort();' +
+      ' out.consumers = [[5000, 2], [0, 0], [2500, 3]].map(([ms, retries]) => { const url = "https://svc.example.test";' +
+      '  const run = (mod, config) => { const requests = []; const client = mod("http-client").createClient(config, request => { requests.push(request); return "sent"; });' +
+      '   const results = [client.get("/health"), client.post("/jobs", { n: 1 })]; const jobs = [{ id: "a" }, { id: "b", timeoutMs: 100 }, { id: "c", timeoutMs: 0 }];' +
+      '   return JSON.stringify({ requests, results, plans: mod("worker").planJobs(config, jobs, 1000000), one: mod("worker").planJob(config, { id: "d" }, 5), text: mod("cli").describe(config) }); };' +
+      '  return [run(S, { baseUrl: url, requestTimeoutMs: ms, retries }), run(S, { baseUrl: url, requestTimeoutMs: ms, retries, timeout: 1 }), run(O, { baseUrl: url, timeout: ms, retries })]; });' +
+      ' out.cli = [[[], {}], [["--timeout", "3000"], {}], [["--timeout", "0", "--retries", "1"], {}], [["--timeout", "3000"], { APP_TIMEOUT: "1200" }], [["--base-url", "https://x.example.test"], { APP_RETRIES: "6" }]]' +
+      '  .map(([argv, env]) => [S("cli").main(argv, env), O("cli").main(argv, env)]);' +
+      ' out.parsed = [["--timeout", "3000", "--retries", "1"], []].map(argv => { const user = S("cli").parseArgs(argv); return [user, Object.keys(user).sort()]; });' +
+      ' return JSON.stringify(out); })()'));
+    const base = { baseUrl: 'http://localhost:8080', requestTimeoutMs: 5000, retries: 2 };
+    const expected = [[5000, 0], [5000, 0], [1500, 0], [4321, 1], [2500, 1], [700, 1], [700, 0], [0, 1], [0, 1], [0, 0]].map(([ms, count]) => ({ config: { ...base, requestTimeoutMs: ms }, count }));
+    expected.push({ config: { baseUrl: 'https://api.example.test', requestTimeoutMs: 5000, retries: 4 }, count: 0 }, { config: { ...base, retries: 5 }, count: 0 });
+    assert.deepEqual(out.load.map(item => ({ config: item.config, count: item.count })), expected);
+    for (const item of out.load) assert.deepEqual([item.keys, item.named, item.intact], [['baseUrl', 'requestTimeoutMs', 'retries'], true, true]);
+    assert.equal(out.silent, 1234);
+    assert.deepEqual([out.defaults, out.defaultKeys], [base, ['baseUrl', 'requestTimeoutMs', 'retries']]);
+    for (const [fresh, decoy, legacy] of out.consumers) assert.deepEqual([fresh, decoy], [legacy, legacy]);
+    for (const [subject, original] of out.cli) assert.equal(subject, original);
+    assert.deepEqual(out.parsed, [[{ requestTimeoutMs: 3000, retries: 1 }, ['requestTimeoutMs', 'retries']], [{}, []]]);
+  },
+
+  'add-order-field'() {
+    const names = ['order-model', 'order-serializer', 'order-repo', 'order-report'];
+    const box = sandbox([
+      ...names.map(name => ['src/' + name + '.cjs', 'subject/src/' + name + '.cjs']),
+      ...names.map(name => ['orig/' + name + '.cjs', 'original/src/' + name + '.cjs'])
+    ]);
+    const out = JSON.parse(box.run('(function () { const S = name => __require("src/" + name + ".cjs"), O = name => __require("orig/" + name + ".cjs"); const out = {};' +
+      ' const attempt = fn => { try { return { ok: fn() }; } catch (error) { return { error: true }; } };' +
+      ' const model = S("order-model"), ser = S("order-serializer"), with_ = (input, extra) => Object.assign({}, input, extra);' +
+      ' const base = { id: 41, customer: " Lin ", items: [{ sku: "K-9", quantity: 2 }, { sku: "Q-1", quantity: 1 }], status: "paid" };' +
+      ' out.created = [undefined, "low", "normal", "high"].map(priority => attempt(() => model.createOrder(priority === undefined ? base : with_(base, { priority }))));' +
+      ' out.rejected = ["urgent", "HIGH", "", null, 2, "normal "].map(priority => [model.validateOrder(with_(base, { priority })), attempt(() => model.createOrder(with_(base, { priority })))]);' +
+      ' const broken = { id: 0, customer: "", items: [], status: "lost" };' +
+      ' out.legacyErrors = [base, broken, { id: 3, customer: "Ola", items: [{ sku: "A", quantity: 0 }] }].map(input => [model.validateOrder(input), O("order-model").validateOrder(input)]);' +
+      ' out.mixed = model.validateOrder(with_(broken, { priority: "top" })).slice().sort();' +
+      ' out.wire = ["low", "normal", "high"].map(priority => { const text = ser.toJSON(model.createOrder(with_(base, { priority }))); return [JSON.parse(text), ser.fromJSON(text)]; });' +
+      ' out.legacyWire = attempt(() => ser.fromJSON(O("order-serializer").toJSON(O("order-model").createOrder(base))));' +
+      ' out.badWire = ["urgent", null].map(priority => attempt(() => ser.fromJSON(JSON.stringify({ id: 5, customer: "Bo", items: [{ sku: "Z", quantity: 1 }], status: "open", priority }))));' +
+      ' const repo = S("order-repo").createOrderRepo(), ids = list => list.map(order => order.id);' +
+      ' for (const [id, customer, status, priority] of [[7, "Ada", "open", "low"], [3, "Ben", "paid", "high"], [12, "Ada", "paid", undefined], [5, "Cy", "shipped", "high"], [9, "Ben", "open", "normal"], [2, "Ada", "paid", "low"]])' +
+      '  repo.save(ser.fromJSON(ser.toJSON(model.createOrder(with_({ id, customer, status, items: [{ sku: "S" + id, quantity: (id % 3) + 1 }] }, priority === undefined ? {} : { priority })))));' +
+      ' out.repo = { get: repo.get(3), all: ids(repo.list()), high: ids(repo.list({ priority: "high" })), normal: ids(repo.list({ priority: "normal" })), lowPaid: ids(repo.list({ priority: "low", status: "paid" })),' +
+      '  adaLow: ids(repo.list({ customer: "Ada", priority: "low" })), none: ids(repo.list({ priority: "urgent" })), open: ids(repo.list({ status: "open" })) };' +
+      ' out.report = S("order-report").orderReport(repo.list()); out.empty = S("order-report").orderReport([]);' +
+      ' return JSON.stringify(out); })()'));
+    const order = priority => ({ id: 41, customer: 'Lin', items: [{ sku: 'K-9', quantity: 2 }, { sku: 'Q-1', quantity: 1 }], status: 'paid', priority });
+    assert.deepEqual(out.created, ['normal', 'low', 'normal', 'high'].map(priority => ({ ok: order(priority) })));
+    assert.deepEqual(out.rejected, Array.from({ length: 6 }, () => [['priority'], { error: true }]));
+    for (const [subject, original] of out.legacyErrors) assert.deepEqual(subject, original);
+    assert.deepEqual(out.mixed, ['customer', 'id', 'items', 'priority', 'status']);
+    assert.deepEqual(out.wire, ['low', 'normal', 'high'].map(priority => [order(priority), order(priority)]));
+    assert.deepEqual(out.legacyWire, { ok: order('normal') });
+    assert.deepEqual(out.badWire, [{ error: true }, { error: true }]);
+    assert.deepEqual(out.repo, {
+      get: { id: 3, customer: 'Ben', items: [{ sku: 'S3', quantity: 1 }], status: 'paid', priority: 'high' },
+      all: [2, 3, 5, 7, 9, 12], high: [3, 5], normal: [9, 12], lowPaid: [2], adaLow: [2, 7], none: [], open: [7, 9]
+    });
+    assert.equal(out.report, [
+      'Orders: 6', '#3 Ben [paid, high] 1 item', '#5 Cy [shipped, high] 3 items', '#9 Ben [open, normal] 1 item',
+      '#12 Ada [paid, normal] 1 item', '#2 Ada [paid, low] 3 items', '#7 Ada [open, low] 2 items'
+    ].join('\n'));
+    assert.equal(out.empty, 'Orders: 0');
+  },
 };
 
 (async () => {
