@@ -210,9 +210,10 @@ test('Shell call statistics count commands per call, keep a heredoc script as on
       bash('npm test && npm run lint'),
       bash("node - <<'EOF'\nconst a = 1;\nconsole.log(a);\nEOF"),
       bash('cat > f.js <<EOF\nx;\ny\nEOF\nnode f.js'),
+      bash("python3 - <<'PY' | tail -3\nprint(1)\nPY"),
       { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'read', name: 'Read', input: {} }] } },
     ]),
-    { shellCalls: 3, shellCommands: 5 },
+    { shellCalls: 4, shellCommands: 7 },
   );
   assert.deepEqual(
     shellCommandStats('codex', [

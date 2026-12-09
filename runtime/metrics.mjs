@@ -124,7 +124,7 @@ export function shellCommandStats(client, events) {
   let total = 0;
   for (const command of commands.values()) {
     // A heredoc body is the input of one command (often a whole script), not separate commands.
-    const shell = command.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\n|$)/g, '<<heredoc');
+    const shell = command.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g, '<<heredoc$3');
     total += 1 + (shell.trim().match(/&&|\|\||;|\||\n/g)?.length ?? 0);
   }
   return { shellCalls: commands.size, shellCommands: total };
