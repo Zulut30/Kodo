@@ -179,6 +179,85 @@ export const cacheSolution = `function createCache(loader) {
 module.exports = { createCache };
 `;
 
+const patch = (text, pairs) =>
+  pairs.reduce((result, [from, to]) => {
+    if (!result.includes(from)) throw new Error(`Solution patch does not apply: ${from}`);
+    return result.replaceAll(from, to);
+  }, text);
+
+export const configSolution = `// Application settings. loadConfig(env, user, warn) merges the defaults, an optional user config
+// object (from a config file or command-line flags) and environment variables, in that order.
+const defaults = {
+  baseUrl: 'http://localhost:8080',
+  // Request timeout in milliseconds; 0 disables the timeout.
+  requestTimeoutMs: 5000,
+  retries: 2,
+};
+
+function loadConfig(env = {}, user = {}, warn) {
+  const { timeout, ...rest } = user;
+  const config = { ...defaults, ...rest };
+  if (timeout !== undefined) {
+    config.requestTimeoutMs = rest.requestTimeoutMs ?? timeout;
+    if (typeof warn === 'function') warn('Config option "timeout" is deprecated; use "requestTimeoutMs" instead.');
+  }
+  if (env.APP_BASE_URL) config.baseUrl = env.APP_BASE_URL;
+  if (env.APP_TIMEOUT !== undefined && env.APP_TIMEOUT !== '') config.requestTimeoutMs = Number(env.APP_TIMEOUT);
+  if (env.APP_RETRIES !== undefined && env.APP_RETRIES !== '') config.retries = Number(env.APP_RETRIES);
+  return config;
+}
+
+module.exports = { defaults, loadConfig };
+`;
+
+export function renameConfigSolution(files) {
+  return {
+    'src/config.cjs': configSolution,
+    'src/http-client.cjs': patch(files['src/http-client.cjs'], [
+      ['timeout: config.timeout', 'timeout: config.requestTimeoutMs'],
+    ]),
+    'src/worker.cjs': patch(files['src/worker.cjs'], [['config.timeout', 'config.requestTimeoutMs']]),
+    'src/cli.cjs': patch(files['src/cli.cjs'], [
+      ['user.timeout =', 'user.requestTimeoutMs ='],
+      ['config.timeout', 'config.requestTimeoutMs'],
+    ]),
+  };
+}
+
+export function orderFieldSolution(files) {
+  return {
+    'src/order-model.cjs': patch(files['src/order-model.cjs'], [
+      [
+        "const STATUSES = ['open', 'paid', 'shipped'];",
+        "const STATUSES = ['open', 'paid', 'shipped'];\nconst PRIORITIES = ['low', 'normal', 'high'];",
+      ],
+      [
+        "errors.push('status');\n",
+        "errors.push('status');\n  if (input.priority !== undefined && !PRIORITIES.includes(input.priority)) errors.push('priority');\n",
+      ],
+      ["status: input.status ?? 'open',", "status: input.status ?? 'open',\n    priority: input.priority ?? 'normal',"],
+      ['{ STATUSES, createOrder', '{ STATUSES, PRIORITIES, createOrder'],
+    ]),
+    'src/order-serializer.cjs': patch(files['src/order-serializer.cjs'], [
+      ['status: order.status }', 'status: order.status, priority: order.priority }'],
+      ['status: data.status }', 'status: data.status, priority: data.priority }'],
+    ]),
+    'src/order-repo.cjs': patch(files['src/order-repo.cjs'], [
+      ['status: order.status,\n', 'status: order.status,\n    priority: order.priority,\n'],
+      ['{ status, customer }', '{ status, customer, priority }'],
+      [
+        '(customer === undefined || order.customer === customer))',
+        '(customer === undefined || order.customer === customer) && (priority === undefined || order.priority === priority))',
+      ],
+    ]),
+    'src/order-report.cjs': patch(files['src/order-report.cjs'], [
+      ['function orderReport', 'const RANK = { high: 0, normal: 1, low: 2 };\n\nfunction orderReport'],
+      ['.sort((a, b) => a.id - b.id)', '.sort((a, b) => RANK[a.priority] - RANK[b.priority] || a.id - b.id)'],
+      ["' [' + order.status + '] '", "' [' + order.status + ', ' + order.priority + '] '"],
+    ]),
+  };
+}
+
 export { todosReference };
 
 // Map of fixture id -> files to write for a correct answer.
@@ -196,6 +275,10 @@ export function launchSolutions(fixture) {
       return { 'src/products-repo.cjs': productsRepoSolution };
     case 'cache-race':
       return { 'src/cache.cjs': cacheSolution };
+    case 'rename-config-option':
+      return renameConfigSolution(fixture.files);
+    case 'add-order-field':
+      return orderFieldSolution(fixture.files);
     default:
       return null;
   }

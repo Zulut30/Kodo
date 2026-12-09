@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { readConfig, initConfig, normalizeConcurrency } from './config.mjs';
+import { readConfig, initConfig, normalizeConcurrency, harnessProfiles } from './config.mjs';
 import { loadSecrets, redact, stateHome } from './security.mjs';
 import { Store } from './store.mjs';
 import { buildAuditReport, formatAuditReport } from './audit.mjs';
@@ -26,6 +26,7 @@ const RUNTIME_VALUE_FLAGS = new Set([
   '--client',
   '--model',
   '--mode',
+  '--harness',
   '--concurrency',
   '--providers',
   '--plan',
@@ -43,6 +44,7 @@ const ALLOWED_OPTIONS = {
     'client',
     'model',
     'mode',
+    'harness',
     'concurrency',
     'providers',
     'plan',
@@ -105,6 +107,8 @@ async function parseRuntimeOptions(command, args) {
     const { normalizeMode } = await import('./modes.mjs');
     normalizeMode(options.mode);
   }
+  if (options.harness !== undefined && !harnessProfiles.includes(options.harness))
+    throw new TypeError('Invalid harness: expected full or minimal');
   if (options.concurrency !== undefined) {
     if (!/^[1-5]$/.test(options.concurrency))
       throw new TypeError('Invalid concurrency: expected an integer from 1 to 5');

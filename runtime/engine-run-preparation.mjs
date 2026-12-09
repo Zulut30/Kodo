@@ -33,7 +33,11 @@ export async function prepareRun(engine, task, options = {}, reserved = false) {
     ...(options.model ? { primaryModel: options.model } : {}),
     ...(options.mode !== undefined ? { executionMode: options.mode } : {}),
     ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    ...(options.harness !== undefined ? { harness: options.harness } : {}),
   });
+  // The run keeps the harness in its saved config, so resume never changes it. A full harness is
+  // stored as absent: full runs keep exactly the config, prompts and arguments they had before.
+  if (/** @type {any} */ (config).harness === 'full') delete (/** @type {any} */ (config).harness);
   if (options.model && !config.models[config.client]?.includes(options.model))
     throw new Error('Выбранная модель отсутствует в allowlist проекта');
   const snapshot = await inspectProject(project);
