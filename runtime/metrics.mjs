@@ -97,7 +97,8 @@ function toolSteps(client, events) {
 /**
  * Shell tool calls and the commands inside them, as far as the stream shows complete calls:
  * Codex `command_execution` items and Claude Code `Bash` tool-use blocks. Commands are counted by
- * shell separators (`&&`, `||`, `;`, `|`, newlines), a heuristic for how much one call batches.
+ * shell separators (`&&`, `||`, `;`, `|`, newlines) outside heredoc bodies, a heuristic for how much
+ * one call batches. Inline interpreter code (`node -e '...;...'`) still counts its separators.
  * @param {string} client
  * @param {any[]} events
  * @returns {{ shellCalls: number | null, shellCommands: number | null }}
@@ -121,7 +122,11 @@ export function shellCommandStats(client, events) {
           commands.set(block.id ?? `block-${commands.size}`, block.input.command);
   }
   let total = 0;
-  for (const command of commands.values()) total += 1 + (command.trim().match(/&&|\|\||;|\||\n/g)?.length ?? 0);
+  for (const command of commands.values()) {
+    // A heredoc body is the input of one command (often a whole script), not separate commands.
+    const shell = command.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\n|$)/g, '<<heredoc');
+    total += 1 + (shell.trim().match(/&&|\|\||;|\||\n/g)?.length ?? 0);
+  }
   return { shellCalls: commands.size, shellCommands: total };
 }
 

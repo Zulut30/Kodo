@@ -198,3 +198,31 @@ test('Local prompt and context bytes aggregate independently while legacy and ma
   }
   assert.equal(aggregateMetrics([]).promptBytes, null);
 });
+
+test('Shell call statistics count commands per call, keep a heredoc script as one, and stay null when unknown', async () => {
+  const { shellCommandStats } = await import('../runtime/metrics.mjs');
+  const bash = command => ({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', id: command, name: 'Bash', input: { command } }] },
+  });
+  assert.deepEqual(
+    shellCommandStats('claude-code', [
+      bash('npm test && npm run lint'),
+      bash("node - <<'EOF'\nconst a = 1;\nconsole.log(a);\nEOF"),
+      bash('cat > f.js <<EOF\nx;\ny\nEOF\nnode f.js'),
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'read', name: 'Read', input: {} }] } },
+    ]),
+    { shellCalls: 3, shellCommands: 5 },
+  );
+  assert.deepEqual(
+    shellCommandStats('codex', [
+      { type: 'item.completed', item: { id: 'a', type: 'command_execution', command: "bash -lc 'rg x | head; ls'" } },
+      { type: 'item.completed', item: { id: 'a', type: 'command_execution', command: "bash -lc 'rg x | head; ls'" } },
+      { type: 'item.completed', item: { id: 'b', type: 'file_change' } },
+    ]),
+    { shellCalls: 1, shellCommands: 3 },
+    'a repeated item id is one call',
+  );
+  assert.deepEqual(shellCommandStats('codex', null), { shellCalls: null, shellCommands: null });
+  assert.deepEqual(shellCommandStats('opencode', []), { shellCalls: null, shellCommands: null });
+});

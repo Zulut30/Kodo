@@ -80,7 +80,7 @@ Kodo добавляет 13 закреплённых default skills, оркест
 | `tokensPerPassed` | Сумма `totalTokens` всех завершённых испытаний, делённая на число прошедших; `null`, если хоть одно значение неизвестно или прошедших нет |
 | `cacheHitRate` | Codex: `cachedInputTokens / inputTokens`; Claude Code: `cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens)`; суммы по завершённым испытаниям |
 | `medianSessions`, `medianToolSteps` | Медианы числа нативных сессий и шагов инструментов |
-| `commandsPerShellCall` | Команд на один вызов shell: команды Codex `command_execution` и вызовы `Bash` у Claude Code; команды считаются по разделителям `&&`, `\|\|`, `;`, `\|` и переводам строк (эвристика) |
+| `commandsPerShellCall` | Команд на один вызов shell: команды Codex `command_execution` и вызовы `Bash` у Claude Code; команды считаются по разделителям `&&`, `\|\|`, `;`, `\|` и переводам строк вне тела heredoc; тело heredoc считается одной командой, а код в `node -e` по-прежнему считается по разделителям (эвристика) |
 
 `pairs[]` описывает каждую пару: исход, время, токены, долю кэша, сессии, шаги и вызовы shell по каждому условию, а также разности `kodo-minus-plain`, `kodo-minimal-minus-plain` и `kodo-minimal-minus-kodo` по времени и токенам. `pairedDeltas` сохраняет прежний формат v1 (`kodo` минус `plain`). Неизвестное значение везде остаётся `null`, а не 0.
 

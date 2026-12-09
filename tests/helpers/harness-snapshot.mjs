@@ -3,10 +3,17 @@
 // normalized so the snapshot is stable across machines and runs.
 import { realpath } from 'node:fs/promises';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { sessionInvocation } from '../../runtime/providers.mjs';
 import { fixture } from './mode-engine-fixture.mjs';
 
-function normalizer(roots) {
+function normalizer(roots, bundle) {
+  // The Kodo checkout (the skill bundle root) differs per machine and CI runner.
+  const bundles = [
+    ...new Set(bundle.flatMap(root => [root, root.replaceAll('\\', '/'), JSON.stringify(root).slice(1, -1)])),
+  ]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
   const variants = [
     ...new Set(roots.flatMap(root => [root, root.replaceAll('\\', '/'), JSON.stringify(root).slice(1, -1)])),
   ]
@@ -20,6 +27,7 @@ function normalizer(roots) {
       JSON.stringify(process.execPath).slice(1, -1),
     ])
       value = value.split(node).join('<NODE>');
+    for (const root of bundles) value = value.split(root).join('<BUNDLE>');
     for (const root of variants) value = value.split(root).join('<ROOT>');
     return value
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<UUID>')
@@ -42,7 +50,8 @@ export async function captureSessions(t, { mode = 'quick', harness, config = {} 
   });
   const result = await fx.engine.run(run.id);
   const roots = [fx.root, await realpath(fx.root), os.tmpdir(), await realpath(os.tmpdir()), os.homedir()];
-  const normalize = normalizer(roots);
+  const checkout = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '');
+  const normalize = normalizer(roots, [checkout, await realpath(checkout)]);
   const sessions = fx.sessions.map(request => {
     const stage = request.schema.properties.tasks ? 'plan' : request.schema.properties.passed ? 'review' : 'worker';
     const args = client =>
